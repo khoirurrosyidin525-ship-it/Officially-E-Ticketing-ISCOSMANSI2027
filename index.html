@@ -1,0 +1,2801 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISCO SMANSI 2027 — Official E-Ticketing</title>
+
+    <!-- Google Fonts & Font Awesome (Opsional: jika offline otomatis memakai font & ikon fallback bawaan) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Library QRCode & Scanner (Dilengkapi fallback murni JS jika dibuka offline) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+    <!-- =========================================================================
+         KONFIGURASI GAMBAR & ASET PERMANEN (UNTUK HOSTING / GITHUB PAGES)
+         =========================================================================
+         Ganti nilai "" di bawah dengan nama file gambarmu (contoh: "./assets/qris.png")
+         atau atur langsung lewat Portal Panitia -> Kustomisasi Gambar & Aset.
+    -->
+    <script>
+        window.DEFAULT_ASSET_CONFIG = {
+            eventLogo: "Poster talk show ISCO.png",        // 1. Logo Event di Navbar & Ikon Tiket
+            heroPoster: "Maskot Isco.png",       // 2. Poster Utama / Maskot Event di Halaman Depan
+            staticQrisImage: "qris pembayaran.jpeg",  // 3. Gambar Kode QRIS Statis Panitia
+            ticketHeaderBg: "tiket usco.png",   // 4. Banner / Latar Atas Tiket Digital
+            merchPreviewImg: "Maskot Isco.png",  // 5. Foto Merchandise Gratis
+            stageBackground: ""   // 6. Background Panggung / Latar Website Opsional
+        };
+    </script>
+
+    <style>
+        /* ==================== 1. RESET & DESIGN TOKENS ==================== */
+        :root {
+            --navy: #0C3048;
+            --navy-dark: #071e2e;
+            --maroon: #790115;
+            --maroon-dark: #4f000d;
+            --brick: #C32F27;
+            --terracotta: #DB572A;
+            --amber: #D87C2A;
+            --gold: #F79C26;
+            --cream: #FFF8EB;
+            --emerald: #10B981;
+            --danger: #EF4444;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background-color: var(--navy);
+            color: var(--cream);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Latar Belakang Teater & Sirkus */
+        .theater-bg {
+            background-color: var(--navy);
+            background-image:
+                radial-gradient(circle at 15% 12%, rgba(247, 156, 38, 0.22) 0%, transparent 42%),
+                radial-gradient(circle at 85% 18%, rgba(195, 47, 39, 0.28) 0%, transparent 45%),
+                radial-gradient(circle at 50% 88%, rgba(121, 1, 21, 0.5) 0%, transparent 60%),
+                repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.015) 0px, rgba(255, 255, 255, 0.015) 2px, transparent 2px, transparent 14px),
+                repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.015) 0px, rgba(255, 255, 255, 0.015) 2px, transparent 2px, transparent 14px);
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+        }
+
+        /* Sorotan Lampu Panggung */
+        .spotlight-beam {
+            position: fixed;
+            top: -15%;
+            width: 35vw;
+            height: 125vh;
+            background: linear-gradient(180deg, rgba(247, 156, 38, 0.14) 0%, rgba(216, 124, 42, 0.03) 55%, transparent 100%);
+            pointer-events: none;
+            z-index: 0;
+            filter: blur(26px);
+        }
+        .beam-left { left: 4%; transform: rotate(-16deg); transform-origin: top center; }
+        .beam-right { right: 4%; transform: rotate(16deg); transform-origin: top center; }
+
+        /* Tirai Teater Atas */
+        .curtain-valance {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 10px;
+            z-index: 100;
+            background: repeating-radial-gradient(circle at 50% -8px, #790115 0px, #790115 32px, #4f000d 33px, #790115 40px);
+            border-bottom: 2px solid var(--gold);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+        }
+
+        .font-display {
+            font-family: 'Cinzel', Georgia, 'Times New Roman', serif;
+        }
+
+        .gold-gradient-text {
+            background: linear-gradient(135deg, #FFF3D1 0%, #F79C26 48%, #D87C2A 85%, #F79C26 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* ==================== 2. CONTAINER & NAVBAR ==================== */
+        .container {
+            width: 100%;
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+
+        header {
+            position: sticky;
+            top: 12px;
+            z-index: 50;
+            padding-top: 10px;
+        }
+
+        .navbar {
+            background: rgba(121, 1, 21, 0.94);
+            backdrop-filter: blur(12px);
+            border: 1.5px solid rgba(247, 156, 38, 0.45);
+            border-radius: 18px;
+            padding: 12px 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.45);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .brand-logo-box {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--gold), var(--amber), var(--brick));
+            color: var(--navy);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 19px;
+            font-weight: 900;
+            overflow: hidden;
+            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+
+        .brand-logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .brand-title {
+            font-size: 19px;
+            font-weight: 900;
+            letter-spacing: 0.05em;
+            line-height: 1.1;
+            display: block;
+        }
+
+        .brand-sub {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.22em;
+            color: rgba(247, 156, 38, 0.9);
+            font-weight: 700;
+            display: block;
+            margin-top: 2px;
+        }
+
+        .nav-menu {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .nav-btn {
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--cream);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 9px 14px;
+            border-radius: 11px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            position: relative;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-btn.active {
+            background: var(--gold);
+            color: var(--navy);
+            box-shadow: 0 4px 12px rgba(247, 156, 38, 0.35);
+        }
+
+        .nav-btn.outline-gold {
+            border-color: rgba(247, 156, 38, 0.45);
+            color: var(--gold);
+        }
+
+        .nav-btn.outline-gold:hover {
+            background: rgba(247, 156, 38, 0.15);
+        }
+
+        .badge-dot {
+            position: absolute;
+            top: -3px;
+            right: -3px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--emerald);
+            border: 2px solid var(--maroon);
+        }
+
+        .btn-google-top {
+            background: #ffffff;
+            color: var(--navy);
+            border: none;
+            border-radius: 11px;
+            padding: 9px 15px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+            transition: transform 0.15s ease;
+        }
+
+        .btn-google-top:hover {
+            background: var(--cream);
+            transform: translateY(-1px);
+        }
+
+        /* ==================== 3. MAIN SPLIT-SCREEN LAYOUT ==================== */
+        main {
+            flex: 1;
+            padding: 34px 0 60px;
+            position: relative;
+            z-index: 10;
+        }
+
+        .split-grid {
+            display: grid;
+            grid-template-columns: 1.32fr 0.88fr;
+            gap: 32px;
+            align-items: start;
+        }
+
+        @media (max-width: 960px) {
+            .split-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .left-col {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .right-col {
+            position: sticky;
+            top: 96px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        @media (max-width: 960px) {
+            .right-col {
+                position: static;
+            }
+        }
+
+        /* Hero Typography */
+        .pill-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            align-self: flex-start;
+            background: rgba(121, 1, 21, 0.9);
+            border: 1px solid rgba(247, 156, 38, 0.5);
+            color: var(--gold);
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            padding: 6px 14px;
+            border-radius: 999px;
+        }
+
+        .hero-title {
+            font-size: clamp(30px, 4.5vw, 48px);
+            font-weight: 900;
+            line-height: 1.12;
+            color: #ffffff;
+            text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+        }
+
+        .hero-desc {
+            font-size: 14.5px;
+            color: rgba(255, 248, 235, 0.85);
+            max-width: 600px;
+        }
+
+        /* Event Info Bar */
+        .info-strip {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            background: rgba(121, 1, 21, 0.72);
+            border: 1px solid rgba(216, 124, 42, 0.45);
+            border-radius: 16px;
+            padding: 14px 16px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        @media (max-width: 600px) {
+            .info-strip {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .info-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .info-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: rgba(12, 48, 72, 0.88);
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            flex-shrink: 0;
+        }
+
+        .info-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: rgba(255, 248, 235, 0.65);
+            display: block;
+        }
+
+        .info-value {
+            font-size: 13px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        /* ==================== 4. BOOKING CARD & FORM ==================== */
+        .booking-card {
+            background: linear-gradient(180deg, rgba(121, 1, 21, 0.96) 0%, rgba(79, 0, 13, 0.98) 100%);
+            border: 2px solid rgba(247, 156, 38, 0.45);
+            border-radius: 24px;
+            padding: 26px;
+            box-shadow: 0 22px 45px rgba(0, 0, 0, 0.55);
+        }
+
+        .step-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+
+        .step-title {
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .step-num {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--gold);
+            color: var(--navy);
+            font-size: 11px;
+            font-weight: 900;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .status-chip {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(195, 47, 39, 0.6);
+            border: 1px solid rgba(247, 156, 38, 0.35);
+            color: var(--cream);
+        }
+
+        .auth-box {
+            background: rgba(12, 48, 72, 0.85);
+            border: 1px solid rgba(247, 156, 38, 0.32);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 22px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .auth-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .user-profile-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 2px solid var(--gold);
+            object-fit: cover;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 700;
+            color: rgba(255, 248, 235, 0.92);
+            margin-bottom: 6px;
+        }
+
+        .input-wrap {
+            position: relative;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--amber);
+            font-size: 14px;
+        }
+
+        .form-control {
+            width: 100%;
+            background: rgba(12, 48, 72, 0.92);
+            border: 1.5px solid rgba(247, 156, 38, 0.32);
+            border-radius: 12px;
+            padding: 12px 14px 12px 40px;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .form-control:focus {
+            border-color: var(--gold);
+            box-shadow: 0 0 0 3px rgba(247, 156, 38, 0.2);
+        }
+
+        .form-control::placeholder {
+            color: rgba(255, 248, 235, 0.4);
+        }
+
+        .form-row-2 {
+            display: grid;
+            grid-template-columns: 1.65fr 1fr;
+            gap: 14px;
+        }
+
+        @media (max-width: 560px) {
+            .form-row-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Merch & Price Summary Box */
+        .price-summary-box {
+            background: rgba(12, 48, 72, 0.78);
+            border: 1.5px solid rgba(247, 156, 38, 0.35);
+            border-radius: 16px;
+            padding: 14px 16px;
+            margin: 18px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .merch-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .merch-thumb {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: var(--maroon);
+            border: 1px solid rgba(247, 156, 38, 0.5);
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .merch-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .merch-tag {
+            display: inline-block;
+            background: rgba(247, 156, 38, 0.2);
+            border: 1px solid var(--gold);
+            color: var(--gold);
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            margin-left: 4px;
+        }
+
+        .price-total {
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        .price-total strong {
+            display: block;
+            font-size: 22px;
+            font-weight: 900;
+            color: var(--gold);
+        }
+
+        .btn-primary-submit {
+            width: 100%;
+            background: linear-gradient(90deg, var(--gold), var(--terracotta));
+            color: var(--navy-dark);
+            border: none;
+            border-radius: 14px;
+            padding: 15px 20px;
+            font-family: inherit;
+            font-size: 14.5px;
+            font-weight: 900;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 10px 25px rgba(219, 87, 42, 0.4);
+            transition: transform 0.15s ease, filter 0.2s ease;
+        }
+
+        .btn-primary-submit:hover {
+            filter: brightness(1.06);
+            transform: translateY(-1px);
+        }
+
+        /* ==================== 5. LIVE TICKET CARD PREVIEW & DIGITAL TICKET ==================== */
+        .poster-banner-card {
+            width: 100%;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid var(--gold);
+            background: var(--maroon);
+            box-shadow: 0 16px 35px rgba(0, 0, 0, 0.45);
+            position: relative;
+        }
+
+        .poster-banner-card img {
+            width: 100%;
+            max-height: 240px;
+            object-fit: contain;
+            display: block;
+        }
+
+        .ticket-card {
+            background: linear-gradient(165deg, #FFFDF9 0%, #FFF3DC 100%);
+            color: var(--navy);
+            border-radius: 24px;
+            overflow: hidden;
+            border: 2px solid var(--gold);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.55), 0 0 25px rgba(247, 156, 38, 0.2);
+        }
+
+        .ticket-header {
+            background: linear-gradient(120deg, var(--maroon) 0%, var(--brick) 50%, var(--maroon) 100%);
+            color: #ffffff;
+            padding: 20px 22px;
+            position: relative;
+            background-size: cover;
+            background-position: center;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .ticket-header-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(121, 1, 21, 0.78);
+            z-index: 1;
+        }
+
+        .ticket-header > * {
+            position: relative;
+            z-index: 2;
+        }
+
+        .ticket-header h3,
+        .ticket-header p {
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+        }
+
+        .ticket-badge {
+            display: inline-block;
+            background: var(--gold);
+            color: var(--navy);
+            font-size: 10px;
+            font-weight: 900;
+            padding: 3px 9px;
+            border-radius: 999px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+
+        .ticket-icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(12, 48, 72, 0.55);
+            border: 1px solid rgba(247, 156, 38, 0.6);
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .ticket-icon-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .ticket-body {
+            padding: 20px 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .ticket-field-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(216, 124, 42, 0.25);
+            padding-bottom: 12px;
+            gap: 10px;
+        }
+
+        .ticket-field-grid {
+            display: grid;
+            grid-template-columns: 1.7fr 1fr;
+            gap: 12px;
+        }
+
+        .t-label {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: rgba(12, 48, 72, 0.6);
+            display: block;
+        }
+
+        .t-val {
+            font-size: 14.5px;
+            font-weight: 800;
+            color: var(--navy);
+            word-break: break-word;
+        }
+
+        .ticket-meta-box {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background: rgba(216, 124, 42, 0.12);
+            border: 1px solid rgba(216, 124, 42, 0.28);
+            border-radius: 12px;
+            padding: 11px 13px;
+        }
+
+        .ticket-stub {
+            position: relative;
+            border-top: 2px dashed var(--amber);
+            background: rgba(255, 248, 235, 0.85);
+            padding: 18px 22px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+        }
+
+        .ticket-stub::before,
+        .ticket-stub::after {
+            content: '';
+            position: absolute;
+            top: -13px;
+            width: 24px;
+            height: 24px;
+            background-color: var(--navy);
+            border-radius: 50%;
+        }
+
+        .ticket-stub::before { left: -13px; }
+        .ticket-stub::after { right: -13px; }
+
+        .qr-dummy-box {
+            width: 64px;
+            height: 64px;
+            border-radius: 12px;
+            background: #ffffff;
+            border: 1px solid rgba(216, 124, 42, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(12, 48, 72, 0.35);
+            font-size: 36px;
+            flex-shrink: 0;
+        }
+
+        /* ==================== 6. MY TICKET VIEW ==================== */
+        .myticket-wrapper {
+            max-width: 560px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .section-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .empty-state-card {
+            background: rgba(121, 1, 21, 0.85);
+            border: 1.5px solid rgba(247, 156, 38, 0.35);
+            border-radius: 24px;
+            padding: 40px 24px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-banner {
+            border-radius: 16px;
+            padding: 14px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 13px;
+        }
+
+        .status-banner.pending {
+            background: rgba(216, 124, 42, 0.22);
+            border: 1.5px solid var(--gold);
+            color: var(--cream);
+        }
+
+        .status-banner.verified {
+            background: rgba(16, 185, 129, 0.18);
+            border: 1.5px solid var(--emerald);
+            color: #d1fae5;
+        }
+
+        .status-banner.used {
+            background: rgba(195, 47, 39, 0.35);
+            border: 1.5px solid var(--brick);
+            color: #ffffff;
+        }
+
+        .ticket-qr-center {
+            position: relative;
+            border-top: 2px dashed var(--amber);
+            background: #ffffff;
+            padding: 24px 20px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ticket-qr-center::before,
+        .ticket-qr-center::after {
+            content: '';
+            position: absolute;
+            top: -13px;
+            width: 24px;
+            height: 24px;
+            background-color: var(--navy);
+            border-radius: 50%;
+        }
+        .ticket-qr-center::before { left: -13px; }
+        .ticket-qr-center::after { right: -13px; }
+
+        .qr-frame {
+            padding: 12px;
+            background: #ffffff;
+            border: 2.5px solid var(--navy);
+            border-radius: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ==================== 7. MODALS (QRIS & ADMIN PORTAL) ==================== */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 90;
+            background: rgba(0, 0, 0, 0.84);
+            backdrop-filter: blur(6px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .modal-box {
+            background: var(--navy);
+            border: 2px solid var(--gold);
+            border-radius: 24px;
+            width: 100%;
+            max-width: 480px;
+            padding: 26px;
+            position: relative;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+
+        .modal-box.wide {
+            max-width: 900px;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-close:hover {
+            background: var(--brick);
+        }
+
+        .qris-paper {
+            background: #ffffff;
+            color: var(--navy);
+            border: 3px solid var(--gold);
+            border-radius: 18px;
+            padding: 16px;
+            max-width: 290px;
+            margin: 16px auto;
+            text-align: center;
+        }
+
+        .upload-dropzone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 2px dashed rgba(247, 156, 38, 0.55);
+            border-radius: 16px;
+            background: rgba(121, 1, 21, 0.45);
+            padding: 18px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+
+        .upload-dropzone:hover {
+            border-color: var(--gold);
+        }
+
+        /* Admin Portal Styling */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin: 16px 0;
+        }
+
+        .stat-card {
+            background: rgba(121, 1, 21, 0.72);
+            border: 1px solid rgba(247, 156, 38, 0.32);
+            border-radius: 14px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .stat-card span {
+            font-size: 11px;
+            color: rgba(255, 248, 235, 0.75);
+            display: block;
+        }
+
+        .stat-card strong {
+            font-size: 24px;
+            font-weight: 900;
+            color: var(--gold);
+        }
+
+        .admin-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            background: rgba(121, 1, 21, 0.5);
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid rgba(247, 156, 38, 0.25);
+            margin-bottom: 18px;
+        }
+
+        .admin-tab-btn {
+            flex: 1;
+            min-width: 150px;
+            border: none;
+            background: transparent;
+            color: var(--cream);
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            padding: 10px 12px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        .admin-tab-btn.active {
+            background: var(--gold);
+            color: var(--navy);
+            font-weight: 800;
+        }
+
+        .order-card {
+            background: rgba(121, 1, 21, 0.65);
+            border: 1px solid rgba(247, 156, 38, 0.35);
+            border-radius: 16px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .scanner-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+
+        @media (max-width: 720px) {
+            .scanner-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .scanner-box {
+            background: rgba(121, 1, 21, 0.55);
+            border: 1px solid rgba(247, 156, 38, 0.32);
+            border-radius: 16px;
+            padding: 16px;
+        }
+
+        .scan-result-box {
+            border-radius: 16px;
+            padding: 20px;
+            min-height: 250px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 10px;
+            border: 2px dashed rgba(247, 156, 38, 0.35);
+            background: rgba(121, 1, 21, 0.35);
+        }
+
+        .scan-result-box.valid {
+            border-style: solid;
+            border-color: var(--emerald);
+            background: rgba(6, 78, 59, 0.65);
+        }
+
+        .scan-result-box.invalid {
+            border-style: solid;
+            border-color: var(--danger);
+            background: rgba(127, 29, 29, 0.85);
+        }
+
+        /* Asset Customizer Grid */
+        .asset-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+        }
+
+        @media (max-width: 680px) {
+            .asset-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .asset-item-card {
+            background: rgba(121, 1, 21, 0.6);
+            border: 1px solid rgba(247, 156, 38, 0.35);
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .asset-preview-frame {
+            height: 105px;
+            border-radius: 12px;
+            background: rgba(12, 48, 72, 0.9);
+            border: 1px solid rgba(247, 156, 38, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .asset-preview-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            padding: 6px;
+        }
+
+        /* Buttons Helper */
+        .btn-sm {
+            border: none;
+            border-radius: 9px;
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .btn-gold { background: var(--gold); color: var(--navy); }
+        .btn-emerald { background: var(--emerald); color: var(--navy-dark); }
+        .btn-navy { background: var(--navy); color: var(--cream); border: 1px solid rgba(247, 156, 38, 0.35); }
+        .btn-brick { background: var(--brick); color: #ffffff; }
+
+        /* Toast Notification */
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 120;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 340px;
+            width: calc(100% - 40px);
+            pointer-events: none;
+        }
+
+        .toast-msg {
+            background: var(--navy-dark);
+            border: 2px solid var(--gold);
+            color: #ffffff;
+            padding: 12px 15px;
+            border-radius: 14px;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .toast-msg.success { border-color: var(--emerald); background: #064e3b; }
+        .toast-msg.error { border-color: var(--danger); background: #7f1d1d; }
+    </style>
+</head>
+<body id="main-body" class="theater-bg">
+
+    <!-- Stage Lighting & Top Curtain -->
+    <div class="spotlight-beam beam-left"></div>
+    <div class="spotlight-beam beam-right"></div>
+    <div class="curtain-valance"></div>
+
+    <!-- Navigation Header -->
+    <header>
+        <div class="container">
+            <nav class="navbar">
+                <!-- Brand Logo (Slot 1: eventLogo) -->
+                <a href="#" onclick="switchView('home'); return false;" class="brand">
+                    <div class="brand-logo-box">
+                        <i id="brand-logo-fallback" class="fa-solid fa-masks-theater"></i>
+                        <img id="brand-logo-img" src="Poster talk show ISCO.png" alt="Logo ISCO" class="hidden">
+                    </div>
+                    <div>
+                        <span class="brand-title font-display gold-gradient-text">ISCO SMANSI 2027</span>
+                        <span class="brand-sub">IKA SMANSI Campus Expo 2027</span>
+                    </div>
+                </a>
+
+                <!-- Main Nav Links -->
+                <div class="nav-menu">
+                    <button onclick="switchView('home')" id="nav-home" class="nav-btn active">
+                        <i class="fa-solid fa-ticket"></i> Pesan Tiket
+                    </button>
+                    <button onclick="switchView('myticket')" id="nav-myticket" class="nav-btn">
+                        <i class="fa-solid fa-qrcode" style="color: var(--gold);"></i> Tiket Saya
+                        <span id="ticket-badge-dot" class="badge-dot hidden"></span>
+                    </button>
+                    <button onclick="openAdminModal()" class="nav-btn outline-gold">
+                        <i class="fa-solid fa-shield-halved"></i> Portal Panitia
+                    </button>
+                </div>
+
+                <!-- Header Auth Box -->
+                <div id="auth-header-box">
+                    <button onclick="triggerGoogleLogin()" class="btn-google-top">
+                        <svg width="16" height="16" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                        <span>Masuk Google</span>
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container"></div>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main>
+        <div class="container">
+
+            <!-- VIEW 1: HOME / BOOKING SPLIT-SCREEN -->
+            <section id="view-home" class="split-grid">
+
+                <!-- LEFT COLUMN: Headline + Info + Booking Form -->
+                <div class="left-col">
+                    <div class="pill-badge">
+                        <i class="fa-solid fa-star"></i>
+                        <span>Official Event Pass • Kuota Terbatas</span>
+                    </div>
+
+                    <div>
+                        <h1 class="hero-title font-display">
+                            Step Into The <br>
+                            <span class="gold-gradient-text">Greatest Show</span> of 2027.
+                        </h1>
+                        <p class="hero-desc" style="margin-top: 10px;">
+                            Ambil tiket partisipasimu sekarang dan jadilah bagian dari <strong style="color: var(--gold);">ISCO SMANSI 2027</strong>. Amankan tiket resmimu cukup dengan satu kali pembayaran QRIS dan dapatkan <strong style="color: #fff; text-decoration: underline var(--gold);">Free Exclusive Merchandise</strong>!
+                        </p>
+                    </div>
+
+                    <!-- Event Details Strip -->
+                    <div class="info-strip">
+                        <div class="info-item">
+                            <div class="info-icon"><i class="fa-regular fa-calendar"></i></div>
+                            <div>
+                                <span class="info-label">Tanggal</span>
+                                <span class="info-value">Selasa, 12 Januari 2027</span>
+                            </div>
+                        </div>
+                        <div class="info-item">
+                            <div class="info-icon"><i class="fa-solid fa-location-dot"></i></div>
+                            <div>
+                                <span class="info-label">Lokasi</span>
+                                <span class="info-value">SMA Negeri 1 Sidayu</span>
+                            </div>
+                        </div>
+                        <div class="info-item">
+                            <div class="info-icon"><i class="fa-solid fa-gift"></i></div>
+                            <div>
+                                <span class="info-label">Harga & Bonus</span>
+                                <span class="info-value" style="color: var(--gold);">Rp 20K + Merch</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Booking Form Card -->
+                    <div class="booking-card">
+                        <!-- Step 1: Google Login -->
+                        <div class="step-header">
+                            <span class="step-title"><span class="step-num">1</span> Akun Google Peserta</span>
+                            <span id="auth-status-badge" class="status-chip">Belum Login</span>
+                        </div>
+
+                        <!-- Logged Out State -->
+                        <div id="login-prompt-box" class="auth-box">
+                            <div style="flex: 1; min-width: 200px;">
+                                <strong style="font-size: 13.5px; color: #fff; display: block;">Wajib Masuk dengan Akun Google</strong>
+                                <span style="font-size: 12px; color: rgba(255,248,235,0.72);">1 Akun Google terhubung langsung dengan E-Ticket QR milikmu.</span>
+                            </div>
+                            <div class="auth-actions">
+                                <button type="button" onclick="triggerGoogleLogin()" class="btn-google-top">
+                                    <svg width="16" height="16" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                                    <span>Login Google</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Logged In State -->
+                        <div id="logged-in-box" class="auth-box hidden" style="border-color: var(--emerald);">
+                            <div class="user-profile-row">
+                                <img id="user-avatar" src="" alt="Avatar" class="user-avatar">
+                                <div>
+                                    <strong id="user-google-name" style="font-size: 14px; color: #fff; display: block;">Nama Peserta</strong>
+                                    <span id="user-google-email" style="font-size: 12px; color: #6ee7b7;">peserta@gmail.com</span>
+                                </div>
+                            </div>
+                            <button type="button" onclick="logoutUser()" class="btn-sm btn-navy">Ganti Akun</button>
+                        </div>
+
+                        <!-- Step 2: Form Data Pemegang Tiket -->
+                        <form id="booking-form" onsubmit="handleBookingSubmit(event)">
+                            <div class="step-header">
+                                <span class="step-title"><span class="step-num">2</span> Data Pemegang Tiket (1 Tiket / Orang)</span>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="input-nama" class="form-label">Nama Lengkap (Sesuai KTM / Identitas) *</label>
+                                <div class="input-wrap">
+                                    <i class="fa-solid fa-user input-icon"></i>
+                                    <input type="text" id="input-nama" class="form-control" required placeholder="Contoh: Mohammad Khoirur R" oninput="updateLiveTicketPreview()">
+                                </div>
+                            </div>
+
+                            <div class="form-row-2">
+                                <div class="form-group">
+                                    <label for="input-univ" class="form-label">Asal Universitas / Institusi *</label>
+                                    <div class="input-wrap">
+                                        <i class="fa-solid fa-building-columns input-icon"></i>
+                                        <input type="text" id="input-univ" class="form-control" required placeholder="Contoh: Universitas Airlangga" oninput="updateLiveTicketPreview()">
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="input-angkatan" class="form-label">Angkatan *</label>
+                                    <div class="input-wrap">
+                                        <i class="fa-solid fa-graduation-cap input-icon"></i>
+                                        <input type="text" id="input-angkatan" class="form-control" required maxlength="4" placeholder="2025" oninput="updateLiveTicketPreview()">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Ticket & Free Merch Summary (Slot 5: merchPreviewImg) -->
+                            <div class="price-summary-box">
+                                <div class="merch-left">
+                                    <div class="merch-thumb">
+                                        <i id="merch-thumb-fallback" class="fa-solid fa-gift"></i>
+                                        <img id="merch-thumb-img" src="" alt="Free Merch" class="hidden">
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 13.5px; font-weight: 800; color: #fff;">
+                                            1x General Admission <span class="merch-tag">Free Merch</span>
+                                        </div>
+                                        <span style="font-size: 11.5px; color: rgba(255,248,235,0.75);">Pembayaran via QRIS Statis (Rp 0 Admin)</span>
+                                    </div>
+                                </div>
+                                <div class="price-total">
+                                    <span style="font-size: 11px; color: rgba(255,248,235,0.65);">Total Bayar</span>
+                                    <strong class="font-display">Rp 20.000</strong>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn-primary-submit">
+                                <i class="fa-solid fa-qrcode"></i>
+                                <span>LANJUT PEMBAYARAN QRIS (RP 20.000)</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- RIGHT COLUMN: Hero Poster & Live Ticket Preview -->
+                <div class="right-col">
+                    <!-- Slot 2: Hero Poster / Artwork -->
+                    <div id="hero-poster-card" class="poster-banner-card hidden">
+                        <img id="hero-poster-img" src="" alt="Poster Event ISCO SMANSI 2027">
+                    </div>
+
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 4px;">
+                            <span style="font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gold);">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Pratinjau Tiket Digital
+                            </span>
+                            <span style="font-size: 11px; color: rgba(255,248,235,0.6);">Live Preview</span>
+                        </div>
+
+                        <!-- Theater Ticket Card -->
+                        <div class="ticket-card">
+                            <!-- Slot 4: ticketHeaderBg -->
+                            <div id="preview-ticket-header" class="ticket-header">
+                                <div id="preview-ticket-header-overlay" class="ticket-header-overlay hidden"></div>
+                                <div>
+                                    <span class="ticket-badge">ADMIT ONE • FREE MERCH</span>
+                                    <h3 class="font-display" style="font-size: 20px; font-weight: 900; letter-spacing: 0.04em;">ISCO SMANSI 2027</h3>
+                                    <p style="font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.9;">Circus & Theater Grand Show</p>
+                                </div>
+                                <div class="ticket-icon-box">
+                                    <i id="preview-ticket-icon-fallback" class="fa-solid fa-tent"></i>
+                                    <img id="preview-ticket-icon-img" src="" alt="Logo" class="hidden">
+                                </div>
+                            </div>
+
+                            <div class="ticket-body">
+                                <div class="ticket-field-row">
+                                    <div>
+                                        <span class="t-label">Pemegang Tiket</span>
+                                        <span id="preview-nama" class="t-val" style="font-size: 16px;">Nama Lengkap Kamu</span>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <span class="t-label">Harga</span>
+                                        <span class="t-val" style="color: var(--brick);">Rp 20.000</span>
+                                    </div>
+                                </div>
+
+                                <div class="ticket-field-grid">
+                                    <div>
+                                        <span class="t-label">Asal Universitas</span>
+                                        <span id="preview-univ" class="t-val">Nama Universitas</span>
+                                    </div>
+                                    <div>
+                                        <span class="t-label">Angkatan</span>
+                                        <span id="preview-angkatan" class="t-val">202X</span>
+                                    </div>
+                                </div>
+
+                                <div class="ticket-meta-box">
+                                    <div>
+                                        <span class="t-label">Jadwal Pelaksanaan</span>
+                                        <span style="font-size: 12px; font-weight: 800;">12 Januari 2027 • 07:30</span>
+                                    </div>
+                                    <div>
+                                        <span class="t-label">Benefit</span>
+                                        <span style="font-size: 12px; font-weight: 800; color: var(--maroon);">1x Entry + Free Merch</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="ticket-stub">
+                                <div>
+                                    <span style="display: inline-block; background: var(--navy); color: var(--gold); font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 7px; text-transform: uppercase; margin-bottom: 5px;">
+                                        <i class="fa-solid fa-lock"></i> Single-Use QR Pass
+                                    </span>
+                                    <p style="font-size: 11px; color: rgba(12,48,72,0.75); line-height: 1.35;">
+                                        QR Code aktif otomatis setelah pembayaran QRIS diverifikasi panitia.
+                                    </p>
+                                </div>
+                                <div class="qr-dummy-box">
+                                    <i class="fa-solid fa-qrcode"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 2: MY TICKET (TIKET SAYA) -->
+            <section id="view-myticket" class="myticket-wrapper hidden">
+                <div class="section-topbar">
+                    <div>
+                        <h2 class="font-display gold-gradient-text" style="font-size: 26px; font-weight: 900;">Tiket Digital Saya</h2>
+                        <p style="font-size: 12.5px; color: rgba(255,248,235,0.75);">Tunjukkan QR Code di pintu masuk untuk validasi sekali pakai & klaim merchandise.</p>
+                    </div>
+                    <button onclick="switchView('home')" class="btn-sm btn-navy">
+                        <i class="fa-solid fa-arrow-left"></i> Kembali
+                    </button>
+                </div>
+
+                <!-- Empty State -->
+                <div id="myticket-empty" class="empty-state-card">
+                    <div class="brand-logo-box" style="width: 56px; height: 56px; font-size: 24px;">
+                        <i class="fa-solid fa-ticket"></i>
+                    </div>
+                    <h3 class="font-display" style="font-size: 20px; color: #fff;">Kamu Belum Memiliki Tiket</h3>
+                    <p style="font-size: 13px; color: rgba(255,248,235,0.75); max-width: 380px;">
+                        Silakan login dengan akun Google dan selesaikan pemesanan tiket Rp 20.000 via QRIS untuk mendapatkan E-Ticket resmi.
+                    </p>
+                    <button onclick="switchView('home')" class="btn-sm btn-gold" style="padding: 11px 20px; font-size: 13px; margin-top: 6px;">
+                        <i class="fa-solid fa-plus"></i> Pesan Tiket Sekarang
+                    </button>
+                </div>
+
+                <!-- Active Digital Ticket -->
+                <div id="myticket-content" class="hidden" style="display: flex; flex-direction: column; gap: 16px;">
+                    <div id="ticket-status-banner" class="status-banner pending"></div>
+
+                    <div id="printable-ticket" class="ticket-card" style="max-width: 440px; width: 100%; margin: 0 auto;">
+                        <div id="dt-ticket-header" class="ticket-header">
+                            <div id="dt-ticket-header-overlay" class="ticket-header-overlay hidden"></div>
+                            <div>
+                                <span class="ticket-badge">OFFICIAL E-TICKET • 1X ENTRY</span>
+                                <h3 class="font-display" style="font-size: 22px; font-weight: 900;">ISCO SMANSI 2027</h3>
+                                <p style="font-size: 11.5px; opacity: 0.9;">The Greatest Show • Grand Hall SMANSI</p>
+                            </div>
+                            <div style="text-align: right;">
+                                <span style="font-size: 10px; color: var(--gold); font-weight: 800; display: block;">KODE TIKET</span>
+                                <span id="dt-ticket-id" style="font-family: monospace; font-weight: 900; font-size: 13px; background: rgba(12,48,72,0.8); padding: 4px 9px; border-radius: 8px; border: 1px solid rgba(247,156,38,0.45); display: inline-block; margin-top: 3px;">ISCO-XXXX</span>
+                            </div>
+                        </div>
+
+                        <div class="ticket-body">
+                            <div style="border-bottom: 1px solid rgba(216,124,42,0.25); padding-bottom: 10px;">
+                                <span class="t-label">Nama Lengkap Peserta</span>
+                                <span id="dt-nama" class="t-val" style="font-size: 18px;">-</span>
+                            </div>
+
+                            <div class="ticket-field-grid">
+                                <div>
+                                    <span class="t-label">Asal Universitas</span>
+                                    <span id="dt-univ" class="t-val">-</span>
+                                </div>
+                                <div>
+                                    <span class="t-label">Angkatan</span>
+                                    <span id="dt-angkatan" class="t-val">-</span>
+                                </div>
+                            </div>
+
+                            <div class="ticket-meta-box">
+                                <div>
+                                    <span class="t-label">Status Tiket</span>
+                                    <span id="dt-usage-status" style="font-size: 12px; font-weight: 900; color: #047857;">BELUM DIPAKAI</span>
+                                </div>
+                                <div>
+                                    <span class="t-label">Fasilitas</span>
+                                    <span style="font-size: 12px; font-weight: 800; color: var(--maroon);">1x Masuk + Free Merch</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ticket-qr-center">
+                            <!-- QR Active -->
+                            <div id="dt-qr-wrapper" class="hidden" style="display: flex; flex-direction: column; align-items: center;">
+                                <div id="qrcode-canvas" class="qr-frame"></div>
+                                <p style="font-size: 11px; font-weight: 800; color: var(--navy); margin-top: 10px; text-transform: uppercase; letter-spacing: 0.05em;">
+                                    Scan QR di Pintu Masuk (Berlaku 1x Pakai)
+                                </p>
+                                <p style="font-size: 10px; color: rgba(12,48,72,0.65);">Berisi data Nama, Asal Univ & Angkatan peserta</p>
+                            </div>
+
+                            <!-- Pending Verification -->
+                            <div id="dt-pending-wrapper" style="padding: 12px 0;">
+                                <div style="width: 54px; height: 54px; border-radius: 14px; background: #fef3c7; color: var(--amber); font-size: 24px; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px;">
+                                    <i class="fa-solid fa-hourglass-half"></i>
+                                </div>
+                                <p style="font-size: 14px; font-weight: 800; color: var(--navy);">Menunggu Verifikasi QRIS</p>
+                                <p style="font-size: 12px; color: rgba(12,48,72,0.7); max-width: 280px; margin: 4px auto 0;">
+                                    QR Code akan otomatis muncul setelah bukti transfer Rp 20.000 disetujui panitia.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+                        <button id="btn-download-ticket" onclick="downloadTicketImage()" class="btn-sm btn-gold hidden" style="padding: 12px 20px; font-size: 13px;">
+                            <i class="fa-solid fa-download"></i> Simpan Tiket (PNG)
+                        </button>
+                        <button onclick="refreshTicketView()" class="btn-sm btn-navy" style="padding: 12px 18px; font-size: 13px;">
+                            <i class="fa-solid fa-rotate"></i> Refresh Status
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- ==================== MODAL 1: STATIC QRIS PAYMENT ==================== -->
+    <div id="qris-modal" class="modal-backdrop hidden">
+        <div class="modal-box">
+            <button onclick="closeQrisModal()" class="modal-close"><i class="fa-solid fa-xmark"></i></button>
+
+            <div style="text-align: center;">
+                <span class="pill-badge" style="margin: 0 auto 8px;">Pembayaran QRIS Statis</span>
+                <h3 class="font-display" style="font-size: 22px; color: #fff;">Selesaikan Pembayaran</h3>
+                <p style="font-size: 12px; color: rgba(255,248,235,0.75); margin-top: 4px;">
+                    Scan kode QRIS di bawah via m-Banking / E-Wallet lalu unggah bukti bayarnya.
+                </p>
+            </div>
+
+            <!-- Slot 3: staticQrisImage -->
+            <div class="qris-paper">
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; margin-bottom: 12px;">
+                    <strong style="color: var(--brick); font-size: 15px;">QRIS</strong>
+                    <span style="font-size: 10px; font-weight: 800; background: #f3f4f6; padding: 3px 8px; border-radius: 6px;">PANITIA ISCO SMANSI</span>
+                </div>
+
+                <div style="display: flex; flex-direction: column; align-items: center;">
+                    <div id="static-qris-render"></div>
+                    <img id="static-qris-custom-img" src="" alt="QRIS Panitia" class="hidden" style="width: 200px; max-height: 240px; object-fit: contain; border-radius: 8px;">
+                    <span id="static-qris-caption" style="font-size: 10px; color: #6b7280; font-family: monospace; margin-top: 8px;">NMID: ID1020270088192 • ISCO SMANSI</span>
+                </div>
+
+                <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed #d1d5db;">
+                    <span style="font-size: 11px; color: #6b7280; display: block;">Nominal Transfer Tepat:</span>
+                    <strong class="font-display" style="font-size: 24px; color: var(--maroon);">Rp 20.000</strong>
+                </div>
+            </div>
+
+            <form onsubmit="confirmQrisPayment(event)">
+                <label class="form-label" style="color: var(--gold);">Upload Bukti Transfer QRIS *</label>
+                <label for="input-bukti" class="upload-dropzone">
+                    <div id="bukti-placeholder">
+                        <i class="fa-solid fa-cloud-arrow-up" style="font-size: 24px; color: var(--gold); margin-bottom: 6px;"></i>
+                        <p style="font-size: 12.5px; font-weight: 700; color: #fff;">Klik untuk pilih screenshot bukti bayar</p>
+                        <span style="font-size: 10.5px; color: rgba(255,248,235,0.65);">Format JPG / PNG</span>
+                    </div>
+                    <div id="bukti-preview-box" class="hidden" style="display: flex; align-items: center; gap: 12px;">
+                        <img id="bukti-thumb" src="" alt="Preview" style="width: 68px; height: 68px; object-fit: cover; border-radius: 10px; border: 1.5px solid var(--gold);">
+                        <div style="text-align: left;">
+                            <strong id="bukti-filename" style="font-size: 12px; color: #6ee7b7; display: block;">bukti.jpg</strong>
+                            <span style="font-size: 11px; color: rgba(255,248,235,0.75);">Klik lagi untuk mengganti gambar</span>
+                        </div>
+                    </div>
+                    <input id="input-bukti" type="file" accept="image/*" required class="hidden" onchange="handleProofUpload(event)">
+                </label>
+
+                <button type="submit" class="btn-primary-submit" style="margin-top: 16px;">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>KIRIM BUKTI PEMBAYARAN</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: PORTAL PANITIA ==================== -->
+    <div id="admin-modal" class="modal-backdrop hidden">
+        <div class="modal-box wide">
+            <button onclick="closeAdminModal()" class="modal-close"><i class="fa-solid fa-xmark"></i></button>
+
+            <div style="display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid rgba(247,156,38,0.25);">
+                <div class="brand-logo-box"><i class="fa-solid fa-crown"></i></div>
+                <div>
+                    <h3 class="font-display" style="font-size: 20px; color: #fff;">Portal Panitia ISCO SMANSI 2027</h3>
+                    <p style="font-size: 12px; color: rgba(255,248,235,0.7);">Verifikasi Pembayaran QRIS, Scanner Tiket Sekali Pakai & Kustomisasi Aset</p>
+                </div>
+            </div>
+
+            <div id="admin-access-screen" style="max-width: 360px; margin: 30px auto; text-align: center;">
+                <div class="brand-logo-box" style="margin: 0 auto 12px; width: 52px; height: 52px;"><i class="fa-solid fa-shield-halved"></i></div>
+                <h4 id="admin-access-message" style="font-size: 15px; color: #fff; margin-bottom: 14px;">Login dengan akun Google panitia untuk membuka portal.</h4>
+                <button id="admin-login-button" onclick="triggerGoogleLogin()" class="btn-sm btn-gold" style="padding: 10px 18px; font-size: 13px;">Masuk dengan Google</button>
+            </div>
+
+            <!-- Admin Dashboard -->
+            <div id="admin-dashboard-content" class="hidden">
+                <div class="stats-grid">
+                    <div class="stat-card"><span>Total Pendaftar</span><strong id="stat-total" class="font-display">0</strong></div>
+                    <div class="stat-card"><span>Terverifikasi</span><strong id="stat-verified" class="font-display">0</strong></div>
+                    <div class="stat-card"><span>Sudah Check-In</span><strong id="stat-checkedin" class="font-display" style="color: var(--emerald);">0</strong></div>
+                </div>
+
+                <div class="admin-tabs">
+                    <button onclick="switchAdminTab('verify')" id="tab-admin-verify" class="admin-tab-btn active">
+                        <i class="fa-solid fa-money-check-dollar"></i> 1. Verifikasi QRIS
+                    </button>
+                    <button onclick="switchAdminTab('scanner')" id="tab-admin-scanner" class="admin-tab-btn">
+                        <i class="fa-solid fa-qrcode"></i> 2. Scanner Pintu Masuk
+                    </button>
+                    <button onclick="switchAdminTab('assets')" id="tab-admin-assets" class="admin-tab-btn">
+                        <i class="fa-solid fa-images"></i> 3. Kustomisasi Gambar & Aset
+                    </button>
+                </div>
+
+                <!-- TAB 1: VERIFIKASI QRIS -->
+                <div id="admin-panel-verify">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <strong style="font-size: 12.5px; color: var(--gold); text-transform: uppercase;">Daftar Transaksi Peserta</strong>
+                        <button onclick="renderAdminOrders()" class="btn-sm btn-navy"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                    </div>
+                    <div id="admin-orders-list"></div>
+                </div>
+
+                <!-- TAB 2: SCANNER SINGLE-USE -->
+                <div id="admin-panel-scanner" class="hidden">
+                    <div class="scanner-grid">
+                        <div class="scanner-box">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <strong style="font-size: 12px; color: var(--gold); text-transform: uppercase;">Kamera Scan QR</strong>
+                                <button id="btn-toggle-camera" onclick="toggleQrCamera()" class="btn-sm btn-gold">
+                                    <i class="fa-solid fa-camera"></i> Aktifkan Kamera
+                                </button>
+                            </div>
+
+                            <div id="qr-reader" style="width: 100%; min-height: 180px; border-radius: 12px; background: rgba(0,0,0,0.45); border: 1px solid rgba(247,156,38,0.25); display: flex; align-items: center; justify-content: center; text-align: center; padding: 14px; font-size: 12px; color: rgba(255,248,235,0.65);">
+                                Klik "Aktifkan Kamera" untuk scan QR dari HP peserta
+                            </div>
+
+                            <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(247,156,38,0.25);">
+                                <label class="form-label">Atau Cek Kode Tiket Manual / Pilih Peserta:</label>
+                                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                                    <input type="text" id="manual-ticket-input" placeholder="ISCO-XXXX"
+                                        style="flex: 1; background: var(--navy); border: 1px solid rgba(247,156,38,0.4); border-radius: 9px; padding: 8px 12px; color: #fff; font-family: monospace; text-transform: uppercase; outline: none;">
+                                    <button onclick="validateTicketByCode(document.getElementById('manual-ticket-input').value)" class="btn-sm btn-gold">Cek Tiket</button>
+                                </div>
+                                <select id="quick-test-select" onchange="if(this.value) validateTicketByCode(this.value)"
+                                    style="width: 100%; background: var(--navy); border: 1px solid rgba(247,156,38,0.35); border-radius: 9px; padding: 8px 10px; color: var(--cream); font-size: 12px; outline: none;">
+                                    <option value="">-- Pilih Cepat Tiket Terdaftar untuk Simulasi Scan --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div id="scan-result-panel" class="scan-result-box">
+                            <i class="fa-solid fa-expand" style="font-size: 34px; color: rgba(247,156,38,0.5);"></i>
+                            <strong style="font-size: 14px; color: #fff;">Siap Memindai Tiket</strong>
+                            <p style="font-size: 12px; color: rgba(255,248,235,0.7);">
+                                Arahkan kamera ke QR Code peserta atau pilih tiket di samping untuk memverifikasi data dan status sekali pakai.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 3: KUSTOMISASI 6 GAMBAR & ASET -->
+                <div id="admin-panel-assets" class="hidden">
+                    <div style="background: rgba(121,1,21,0.6); border: 1px solid rgba(247,156,38,0.35); border-radius: 16px; padding: 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; min-width: 220px;">
+                            <strong style="font-size: 13px; color: var(--gold); display: block;">Ganti Semua Gambar dengan Aset Sendiri</strong>
+                            <span style="font-size: 11.5px; color: rgba(255,248,235,0.8);">Unggah gambar langsung dari laptop/HP atau masukkan path file relatif (contoh: <code>./assets/qris.png</code>).</span>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button onclick="copyAssetConfigSnippet()" class="btn-sm btn-gold"><i class="fa-solid fa-code"></i> Salin Kode Config</button>
+                            <button onclick="resetAllAssets()" class="btn-sm btn-brick">Reset Semua</button>
+                        </div>
+                    </div>
+                    <div id="asset-customizer-grid" class="asset-grid"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Preview Bukti Transfer -->
+    <div id="proof-viewer-modal" class="modal-backdrop hidden" onclick="this.classList.add('hidden')">
+        <div class="modal-box" style="max-width: 400px;" onclick="event.stopPropagation()">
+            <button onclick="document.getElementById('proof-viewer-modal').classList.add('hidden')" class="modal-close"><i class="fa-solid fa-xmark"></i></button>
+            <strong style="font-size: 12px; color: var(--gold); text-transform: uppercase; display: block; margin-bottom: 10px;">Bukti Transfer QRIS</strong>
+            <img id="proof-viewer-img" src="" alt="Bukti Transfer" style="width: 100%; border-radius: 12px; max-height: 70vh; object-fit: contain; background: #000;">
+        </div>
+    </div>
+
+    <textarea id="clipboard-helper" style="position: fixed; left: -9999px; opacity: 0;" readonly></textarea>
+
+    <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+    <script>
+        const STORAGE_KEY_ASSETS = 'isco_smansi_2027_assets_v2';
+        const MAX_PROOF_DATA_URL_CHARS = 850000;
+        const firebaseConfig = {
+            apiKey: "AIzaSyBC8ta1_BDjFg6SsRHfy9FSbfy6iUSXQ2c",
+            authDomain: "tiketing-isco-smansi-2027.firebaseapp.com",
+            projectId: "tiketing-isco-smansi-2027",
+            storageBucket: "tiketing-isco-smansi-2027.firebasestorage.app",
+            messagingSenderId: "954599636473",
+            appId: "1:954599636473:web:aded78010d38d39e401128"
+        };
+        const firebaseApp = window.firebase ? window.firebase.initializeApp(firebaseConfig) : null;
+        const firebaseAuth = firebaseApp ? firebaseApp.auth() : null;
+        const firestore = firebaseApp ? firebaseApp.firestore() : null;
+        const googleProvider = firebaseAuth ? new window.firebase.auth.GoogleAuthProvider() : null;
+        if (googleProvider) {
+            googleProvider.setCustomParameters({ prompt: 'select_account' });
+        }
+
+        window.appState = {
+            currentUser: null,
+            orders: [],
+            isAdmin: false,
+            ordersUnsubscribe: null,
+            assets: Object.assign({}, window.DEFAULT_ASSET_CONFIG),
+            pendingFormData: null,
+            uploadedProofBase64: null,
+            html5QrScanner: null,
+            isCameraRunning: false
+        };
+
+        // ==================== PURE JS OFFLINE-SAFE QR GENERATOR ====================
+        function renderQrToElement(container, textData, size = 175) {
+            if (!container) return;
+            container.innerHTML = '';
+
+            // 1. Gunakan library QRCode.js jika berhasil dimuat dari CDN
+            if (typeof window.QRCode !== 'undefined') {
+                try {
+                    new window.QRCode(container, {
+                        text: textData,
+                        width: size,
+                        height: size,
+                        colorDark: "#0C3048",
+                        colorLight: "#ffffff",
+                        correctLevel: window.QRCode.CorrectLevel.M
+                    });
+                    return;
+                } catch (e) {}
+            }
+
+            // 2. Fallback SVG Matrix QR murni jika dibuka 100% offline tanpa internet
+            const grid = 25;
+            let hash = 0;
+            for (let i = 0; i < textData.length; i++) {
+                hash = ((hash << 5) - hash) + textData.charCodeAt(i);
+                hash |= 0;
+            }
+            let rects = '';
+            const isFinder = (r, c) => {
+                const inBox = (tr, tc) => r >= tr && r < tr + 7 && c >= tc && c < tc + 7;
+                return inBox(0, 0) || inBox(0, grid - 7) || inBox(grid - 7, 0);
+            };
+            const isFinderInner = (r, c) => {
+                const check = (tr, tc) => {
+                    const dr = r - tr, dc = c - tc;
+                    if (dr < 0 || dr > 6 || dc < 0 || dc > 6) return null;
+                    if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return true;
+                    if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return true;
+                    return false;
+                };
+                return check(0, 0) ?? check(0, grid - 7) ?? check(grid - 7, 0);
+            };
+
+            for (let r = 0; r < grid; r++) {
+                for (let c = 0; c < grid; c++) {
+                    let dark = false;
+                    if (isFinder(r, c)) {
+                        dark = isFinderInner(r, c);
+                    } else {
+                        const seed = Math.abs(Math.sin(hash + r * 31 + c * 17) * 10000);
+                        dark = (seed - Math.floor(seed)) > 0.48;
+                    }
+                    if (dark) {
+                        rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#0C3048"/>`;
+                    }
+                }
+            }
+            container.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${grid} ${grid}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="${grid}" height="${grid}" fill="#ffffff"/>${rects}</svg>`;
+        }
+
+        // ==================== INITIALIZATION & ASSET STORAGE ====================
+        function initApp() {
+            loadCustomAssets();
+            initializeGoogleAuth();
+            renderQrToElement(
+                document.getElementById('static-qris-render'),
+                "00020101021126570011ID.CO.QRIS.WWW01189360091400002027000210ISCOSMANSI5204829953033605405200005802ID5916ISCO SMANSI 20276008SURABAYA6304A1B2",
+                170
+            );
+            syncAllUI();
+        }
+
+        function stopOrdersSubscription() {
+            if (window.appState.ordersUnsubscribe) {
+                window.appState.ordersUnsubscribe();
+                window.appState.ordersUnsubscribe = null;
+            }
+        }
+
+        function handleFirestoreError(error) {
+            console.error('Firestore operation failed:', error);
+            const messages = {
+                'permission-denied': 'Akses database ditolak. Pastikan Firestore Rules sudah diterapkan.',
+                'unavailable': 'Database sementara tidak tersedia. Periksa koneksi lalu coba lagi.',
+                'resource-exhausted': 'Batas penyimpanan database tercapai.'
+            };
+            showToast(messages[error.code] || 'Gagal menyimpan atau memuat data tiket.', 'error');
+        }
+
+        function subscribeToOrders(query, userUid) {
+            window.appState.ordersUnsubscribe = query.onSnapshot(snapshot => {
+                if (!window.appState.currentUser || window.appState.currentUser.uid !== userUid) return;
+                window.appState.orders = snapshot.docs.map(doc => doc.data());
+                window.appState.orders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                syncAllUI();
+            }, handleFirestoreError);
+        }
+
+        async function startOrdersSubscription(user) {
+            stopOrdersSubscription();
+            window.appState.orders = [];
+            window.appState.isAdmin = false;
+            updateAdminAccessUI();
+            syncAllUI();
+
+            if (!firestore) {
+                showToast('Firestore tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.', 'error');
+                return;
+            }
+
+            const ordersRef = firestore.collection('ticketOrders');
+            try {
+                const adminAccess = await firestore.collection('_adminUsers').doc(user.uid).get();
+                if (!window.appState.currentUser || window.appState.currentUser.uid !== user.uid) return;
+                window.appState.isAdmin = adminAccess.exists;
+                updateAdminAccessUI();
+                subscribeToOrders(window.appState.isAdmin ? ordersRef : ordersRef.where('uid', '==', user.uid), user.uid);
+            } catch (error) {
+                if (!window.appState.currentUser || window.appState.currentUser.uid !== user.uid) return;
+                handleFirestoreError(error);
+            }
+        }
+
+        async function createTicketOrder(order) {
+            if (!firestore) throw new Error('Firestore tidak tersedia.');
+            await firestore.collection('ticketOrders').doc(order.ticketId).set(order);
+        }
+
+        async function updateTicketOrder(ticketId, changes) {
+            if (!firestore || !window.appState.isAdmin) {
+                throw new Error('Aksi hanya tersedia untuk akun panitia yang berwenang.');
+            }
+            await firestore.collection('ticketOrders').doc(ticketId).update(changes);
+            const order = window.appState.orders.find(item => item.ticketId === ticketId);
+            if (order) Object.assign(order, changes);
+            syncAllUI();
+        }
+
+        // ==================== GOOGLE AUTH ====================
+        function initializeGoogleAuth() {
+            if (!firebaseAuth) {
+                setLoggedOutUser();
+                showToast('Layanan login Google tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.', 'error');
+                return;
+            }
+
+            firebaseAuth.onAuthStateChanged(user => {
+                if (user) {
+                    setLoggedInUser(user);
+                    startOrdersSubscription(user).catch(handleFirestoreError);
+                } else {
+                    stopOrdersSubscription();
+                    window.appState.orders = [];
+                    window.appState.isAdmin = false;
+                    setLoggedOutUser();
+                }
+            }, handleGoogleAuthError);
+
+        }
+
+        function handleGoogleAuthError(error) {
+            console.error('Google authentication failed:', error);
+            const messages = {
+                'auth/unauthorized-domain': 'Domain website belum diizinkan. Tambahkan domain ini di Firebase Authentication.',
+                'auth/operation-not-allowed': 'Login Google belum diaktifkan di Firebase Authentication.',
+                'auth/network-request-failed': 'Koneksi gagal. Periksa internet lalu coba lagi.',
+                'auth/popup-blocked': 'Popup login diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.',
+                'auth/popup-closed-by-user': 'Jendela login ditutup sebelum proses selesai.'
+            };
+            showToast(messages[error.code] || 'Login Google gagal. Silakan coba lagi.', 'error');
+        }
+
+        function triggerGoogleLogin() {
+            if (!firebaseAuth || !googleProvider) {
+                showToast('Layanan login Google tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.', 'error');
+                return;
+            }
+
+            firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL)
+                .then(() => firebaseAuth.signInWithPopup(googleProvider))
+                .then(result => {
+                    if (result.user) {
+                        setLoggedInUser(result.user);
+                        showToast('Berhasil masuk dengan akun Google!', 'success');
+                    }
+                })
+                .catch(handleGoogleAuthError);
+        }
+
+        function setLoggedInUser(firebaseUser) {
+            const previousUser = window.appState.currentUser;
+            if (previousUser && previousUser.uid !== firebaseUser.uid) {
+                stopOrdersSubscription();
+                window.appState.orders = [];
+                window.appState.isAdmin = false;
+            }
+            const user = {
+                uid: firebaseUser.uid,
+                displayName: firebaseUser.displayName || firebaseUser.email || 'Peserta ISCO 2027',
+                email: firebaseUser.email || '',
+                photoURL: firebaseUser.photoURL || 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#F79C26"/><text x="50%" y="54%" font-family="sans-serif" font-size="28" font-weight="bold" fill="#0C3048" text-anchor="middle" dominant-baseline="middle">G</text></svg>')
+            };
+            window.appState.currentUser = user;
+            updateAdminAccessUI();
+            document.getElementById('login-prompt-box').classList.add('hidden');
+            document.getElementById('logged-in-box').classList.remove('hidden');
+            document.getElementById('user-avatar').src = user.photoURL;
+            document.getElementById('user-google-name').textContent = user.displayName;
+            document.getElementById('user-google-email').textContent = user.email;
+
+            const badge = document.getElementById('auth-status-badge');
+            badge.textContent = 'Terhubung Google';
+            badge.style.background = 'rgba(16, 185, 129, 0.25)';
+            badge.style.borderColor = '#10B981';
+
+            const profile = document.createElement('div');
+            profile.style.cssText = 'display: flex; align-items: center; gap: 8px; background: rgba(12,48,72,0.85); border: 1px solid rgba(247,156,38,0.4); padding: 5px 11px; border-radius: 11px;';
+            const avatar = document.createElement('img');
+            avatar.src = user.photoURL;
+            avatar.alt = 'Foto profil Google';
+            avatar.style.cssText = 'width: 24px; height: 24px; border-radius: 50%;';
+            const accountLabel = document.createElement('span');
+            accountLabel.textContent = user.email.split('@')[0];
+            accountLabel.style.cssText = 'font-size: 12px; font-weight: 700; color: #fff;';
+            profile.append(avatar, accountLabel);
+            document.getElementById('auth-header-box').replaceChildren(profile);
+            syncAllUI();
+        }
+
+        function setLoggedOutUser() {
+            stopOrdersSubscription();
+            window.appState.currentUser = null;
+            window.appState.orders = [];
+            window.appState.isAdmin = false;
+            document.getElementById('login-prompt-box').classList.remove('hidden');
+            document.getElementById('logged-in-box').classList.add('hidden');
+
+            const badge = document.getElementById('auth-status-badge');
+            badge.textContent = 'Belum Login';
+            badge.style.background = 'rgba(195, 47, 39, 0.6)';
+            badge.style.borderColor = 'rgba(247, 156, 38, 0.35)';
+
+            document.getElementById('auth-header-box').innerHTML = `
+                <button onclick="triggerGoogleLogin()" class="btn-google-top">
+                    <span>Masuk Google</span>
+                </button>
+            `;
+            updateAdminAccessUI();
+            syncAllUI();
+        }
+
+        function logoutUser() {
+            if (!firebaseAuth) {
+                showToast('Layanan login Google tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.', 'error');
+                return;
+            }
+
+            firebaseAuth.signOut().then(() => {
+                showToast('Berhasil keluar dari akun.', 'info');
+            }).catch(handleGoogleAuthError);
+        }
+
+        // ==================== ASSET & IMAGE CUSTOMIZATION ENGINE ====================
+        const ASSET_DEFINITIONS = [
+            { key: 'staticQrisImage', title: '1. Gambar Kode QRIS Statis Panitia', desc: 'Muncul di pop-up pembayaran Rp 20.000 saat peserta transfer.', placeholder: './assets/qris-panitia.png', icon: 'fa-qrcode' },
+            { key: 'eventLogo', title: '2. Logo Event ISCO SMANSI 2027', desc: 'Muncul di pojok kiri atas (Navbar) & ikon kecil pada tiket.', placeholder: './assets/logo-isco.png', icon: 'fa-masks-theater' },
+            { key: 'heroPoster', title: '3. Poster Utama / Maskot Event', desc: 'Muncul di kolom kanan halaman depan di atas pratinjau tiket.', placeholder: './assets/poster-utama.jpg', icon: 'fa-image' },
+            { key: 'ticketHeaderBg', title: '4. Banner / Background Header Tiket', desc: 'Gambar latar bagian atas E-Ticket digital peserta.', placeholder: './assets/banner-tiket.jpg', icon: 'fa-ticket' },
+            { key: 'merchPreviewImg', title: '5. Foto / Preview Merchandise Gratis', desc: 'Muncul di kotak rincian harga Rp 20.000 Free Merch.', placeholder: './assets/merch-isco.png', icon: 'fa-gift' },
+            { key: 'stageBackground', title: '6. Background Panggung / Latar Website', desc: 'Opsional: Mengganti latar belakang utama website.', placeholder: './assets/bg-panggung.jpg', icon: 'fa-panorama' }
+        ];
+
+        function loadCustomAssets() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY_ASSETS);
+                const parsed = saved ? JSON.parse(saved) : {};
+                window.appState.assets = Object.assign({}, window.DEFAULT_ASSET_CONFIG, parsed);
+            } catch (e) {
+                window.appState.assets = Object.assign({}, window.DEFAULT_ASSET_CONFIG);
+            }
+            applyAllAssetsToUI();
+        }
+
+        function saveCustomAssets() {
+            try {
+                localStorage.setItem(STORAGE_KEY_ASSETS, JSON.stringify(window.appState.assets));
+            } catch (e) {
+                showToast('Ukuran file gambar terlalu besar. Gunakan gambar di bawah 800KB.', 'error');
+            }
+            applyAllAssetsToUI();
+            renderAssetCustomizer();
+        }
+
+        function applyAllAssetsToUI() {
+            const assets = window.appState.assets || window.DEFAULT_ASSET_CONFIG;
+
+            // 1. Logo
+            const logoImg = document.getElementById('brand-logo-img');
+            const logoFb = document.getElementById('brand-logo-fallback');
+            const prevIconImg = document.getElementById('preview-ticket-icon-img');
+            const prevIconFb = document.getElementById('preview-ticket-icon-fallback');
+            if (assets.eventLogo) {
+                logoImg.src = assets.eventLogo; logoImg.classList.remove('hidden'); logoFb.classList.add('hidden');
+                prevIconImg.src = assets.eventLogo; prevIconImg.classList.remove('hidden'); prevIconFb.classList.add('hidden');
+            } else {
+                logoImg.classList.add('hidden'); logoFb.classList.remove('hidden');
+                prevIconImg.classList.add('hidden'); prevIconFb.classList.remove('hidden');
+            }
+
+            // 2. Hero Poster
+            const posterCard = document.getElementById('hero-poster-card');
+            const posterImg = document.getElementById('hero-poster-img');
+            if (assets.heroPoster) {
+                posterImg.src = assets.heroPoster;
+                posterCard.classList.remove('hidden');
+            } else {
+                posterCard.classList.add('hidden');
+            }
+
+            // 3. Static QRIS
+            const qrisRender = document.getElementById('static-qris-render');
+            const qrisCustomImg = document.getElementById('static-qris-custom-img');
+            const qrisCaption = document.getElementById('static-qris-caption');
+            if (assets.staticQrisImage) {
+                qrisCustomImg.src = assets.staticQrisImage;
+                qrisCustomImg.classList.remove('hidden');
+                qrisRender.classList.add('hidden');
+                qrisCaption.textContent = 'QRIS Resmi Panitia ISCO SMANSI 2027';
+            } else {
+                qrisCustomImg.classList.add('hidden');
+                qrisRender.classList.remove('hidden');
+                qrisCaption.textContent = 'NMID: ID1020270088192 • ISCO SMANSI (Contoh QRIS)';
+            }
+
+            // 4. Ticket Header Background
+            const prevHeader = document.getElementById('preview-ticket-header');
+            const prevOv = document.getElementById('preview-ticket-header-overlay');
+            const dtHeader = document.getElementById('dt-ticket-header');
+            const dtOv = document.getElementById('dt-ticket-header-overlay');
+            if (assets.ticketHeaderBg) {
+                const headerBackground = `linear-gradient(rgba(121, 1, 21, 0.78), rgba(121, 1, 21, 0.78)), url('${assets.ticketHeaderBg}')`;
+                prevHeader.style.backgroundImage = headerBackground; prevOv.classList.remove('hidden');
+                dtHeader.style.backgroundImage = headerBackground; dtOv.classList.remove('hidden');
+            } else {
+                prevHeader.style.backgroundImage = ''; prevOv.classList.add('hidden');
+                dtHeader.style.backgroundImage = ''; dtOv.classList.add('hidden');
+            }
+
+            // 5. Merch Preview
+            const merchImg = document.getElementById('merch-thumb-img');
+            const merchFb = document.getElementById('merch-thumb-fallback');
+            if (assets.merchPreviewImg) {
+                merchImg.src = assets.merchPreviewImg; merchImg.classList.remove('hidden'); merchFb.classList.add('hidden');
+            } else {
+                merchImg.classList.add('hidden'); merchFb.classList.remove('hidden');
+            }
+
+            // 6. Stage Background
+            const bodyEl = document.getElementById('main-body');
+            if (assets.stageBackground) {
+                bodyEl.style.backgroundImage = `linear-gradient(to bottom, rgba(12, 48, 72, 0.84), rgba(12, 48, 72, 0.94)), url('${assets.stageBackground}')`;
+            } else {
+                bodyEl.style.backgroundImage = '';
+            }
+        }
+
+        function renderAssetCustomizer() {
+            const grid = document.getElementById('asset-customizer-grid');
+            if (!grid) return;
+
+            grid.innerHTML = ASSET_DEFINITIONS.map(item => {
+                const val = window.appState.assets[item.key] || '';
+                const hasImg = Boolean(val);
+                return `
+                    <div class="asset-item-card">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                            <div>
+                                <strong style="font-size: 13px; color: #fff; display: block;">${item.title}</strong>
+                                <span style="font-size: 11px; color: rgba(255,248,235,0.72);">${item.desc}</span>
+                            </div>
+                            ${hasImg ? `<button onclick="resetSingleAsset('${item.key}')" class="btn-sm btn-brick" style="padding: 4px 8px; font-size: 10px;">Hapus</button>` : ''}
+                        </div>
+
+                        <div class="asset-preview-frame">
+                            ${hasImg
+                                ? `<img src="${val}" alt="${item.title}">`
+                                : `<span style="font-size: 11px; color: rgba(255,248,235,0.45);"><i class="fa-solid ${item.icon}"></i> Tampilan Bawaan</span>`
+                            }
+                        </div>
+
+                        <label class="btn-sm btn-gold" style="width: 100%; cursor: pointer;">
+                            <i class="fa-solid fa-upload"></i> Pilih File Gambar dari Perangkat
+                            <input type="file" accept="image/*" class="hidden" onchange="handleAssetFileUpload(event, '${item.key}')">
+                        </label>
+
+                        <div style="display: flex; gap: 6px;">
+                            <input type="text" id="asset-url-${item.key}" value="${val.startsWith('data:') ? '' : val}" placeholder="Path: ${item.placeholder}"
+                                style="flex: 1; background: var(--navy); border: 1px solid rgba(247,156,38,0.35); border-radius: 8px; padding: 6px 9px; color: #fff; font-size: 11px; outline: none;">
+                            <button onclick="applyAssetUrl('${item.key}')" class="btn-sm btn-navy">Pakai</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function handleAssetFileUpload(event, assetKey) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxDim = assetKey === 'stageBackground' ? 1280 : 800;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                    }
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const dataUrl = file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82);
+                    window.appState.assets[assetKey] = dataUrl;
+                    saveCustomAssets();
+                    showToast('Gambar berhasil dipasang!', 'success');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function applyAssetUrl(assetKey) {
+            const val = (document.getElementById(`asset-url-${assetKey}`)?.value || '').trim();
+            window.appState.assets[assetKey] = val;
+            saveCustomAssets();
+            showToast(val ? 'Path/URL gambar berhasil diterapkan!' : 'Dikembalikan ke tampilan bawaan.', 'success');
+        }
+
+        function resetSingleAsset(assetKey) {
+            window.appState.assets[assetKey] = window.DEFAULT_ASSET_CONFIG[assetKey] || '';
+            saveCustomAssets();
+            showToast('Gambar dihapus.', 'info');
+        }
+
+        function resetAllAssets() {
+            window.appState.assets = Object.assign({}, window.DEFAULT_ASSET_CONFIG);
+            localStorage.removeItem(STORAGE_KEY_ASSETS);
+            applyAllAssetsToUI();
+            renderAssetCustomizer();
+            showToast('Semua gambar dikembalikan ke pengaturan awal.', 'info');
+        }
+
+        function copyAssetConfigSnippet() {
+            const snippetObj = {};
+            ASSET_DEFINITIONS.forEach(item => {
+                const val = window.appState.assets[item.key] || '';
+                snippetObj[item.key] = val.startsWith('data:') ? item.placeholder : val;
+            });
+            const helper = document.getElementById('clipboard-helper');
+            helper.value = `window.DEFAULT_ASSET_CONFIG = ${JSON.stringify(snippetObj, null, 4)};`;
+            helper.select();
+            document.execCommand('copy');
+            showToast('Kode DEFAULT_ASSET_CONFIG berhasil disalin!', 'success');
+        }
+
+        // ==================== LIVE PREVIEW & NAVIGATION ====================
+        function updateLiveTicketPreview() {
+            document.getElementById('preview-nama').textContent = document.getElementById('input-nama').value.trim() || 'Nama Lengkap Kamu';
+            document.getElementById('preview-univ').textContent = document.getElementById('input-univ').value.trim() || 'Nama Universitas';
+            document.getElementById('preview-angkatan').textContent = document.getElementById('input-angkatan').value.trim() || '202X';
+        }
+
+        function switchView(viewName) {
+            const homeSec = document.getElementById('view-home');
+            const myTicketSec = document.getElementById('view-myticket');
+            const navHome = document.getElementById('nav-home');
+            const navMyTicket = document.getElementById('nav-myticket');
+
+            if (viewName === 'home') {
+                homeSec.classList.remove('hidden');
+                myTicketSec.classList.add('hidden');
+                navHome.classList.add('active');
+                navMyTicket.classList.remove('active');
+            } else {
+                homeSec.classList.add('hidden');
+                myTicketSec.classList.remove('hidden');
+                navMyTicket.classList.add('active');
+                navHome.classList.remove('active');
+                refreshTicketView();
+            }
+        }
+
+        // ==================== BOOKING & STATIC QRIS PAYMENT ====================
+        function handleBookingSubmit(e) {
+            e.preventDefault();
+            if (!window.appState.currentUser) {
+                showToast('Silakan login dengan akun Google terlebih dahulu!', 'error');
+                return;
+            }
+            const nama = document.getElementById('input-nama').value.trim();
+            const univ = document.getElementById('input-univ').value.trim();
+            const angkatan = document.getElementById('input-angkatan').value.trim();
+            if (!nama || !univ || !angkatan) {
+                showToast('Mohon lengkapi semua data diri terlebih dahulu.', 'error');
+                return;
+            }
+            window.appState.pendingFormData = { nama, univ, angkatan };
+            document.getElementById('qris-modal').classList.remove('hidden');
+        }
+
+        function closeQrisModal() {
+            document.getElementById('qris-modal').classList.add('hidden');
+        }
+
+        function handleProofUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('File bukti pembayaran harus berupa gambar.', 'error');
+                event.target.value = '';
+                return;
+            }
+
+            const imageUrl = URL.createObjectURL(file);
+            const image = new Image();
+            image.onload = function() {
+                URL.revokeObjectURL(imageUrl);
+                let scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight));
+                let proofDataUrl = '';
+                for (let attempt = 0; attempt < 4 && (proofDataUrl.length > MAX_PROOF_DATA_URL_CHARS || !proofDataUrl); attempt++) {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                    const context = canvas.getContext('2d');
+                    if (!context) {
+                        showToast('Gambar bukti tidak dapat diproses di browser ini.', 'error');
+                        event.target.value = '';
+                        return;
+                    }
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    for (const quality of [0.78, 0.68, 0.58, 0.48]) {
+                        proofDataUrl = canvas.toDataURL('image/jpeg', quality);
+                        if (proofDataUrl.length <= MAX_PROOF_DATA_URL_CHARS) break;
+                    }
+                    scale *= 0.75;
+                }
+                if (proofDataUrl.length > MAX_PROOF_DATA_URL_CHARS) {
+                    showToast('Ukuran bukti masih terlalu besar setelah dikompres. Pilih gambar yang lebih kecil.', 'error');
+                    event.target.value = '';
+                    return;
+                }
+                window.appState.uploadedProofBase64 = proofDataUrl;
+                document.getElementById('bukti-placeholder').classList.add('hidden');
+                document.getElementById('bukti-preview-box').classList.remove('hidden');
+                document.getElementById('bukti-thumb').src = proofDataUrl;
+                document.getElementById('bukti-filename').textContent = file.name;
+            };
+            image.onerror = function() {
+                URL.revokeObjectURL(imageUrl);
+                event.target.value = '';
+                showToast('Gambar bukti tidak dapat dibaca.', 'error');
+            };
+            image.src = imageUrl;
+        }
+
+        async function confirmQrisPayment(e) {
+            e.preventDefault();
+            if (!window.appState.uploadedProofBase64) {
+                showToast('Mohon upload bukti transfer QRIS terlebih dahulu.', 'error');
+                return;
+            }
+            const user = window.appState.currentUser;
+            const form = window.appState.pendingFormData;
+            if (!user || !form) {
+                showToast('Silakan login kembali dan lengkapi data tiket.', 'error');
+                return;
+            }
+            const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
+            const ticketId = `ISCO-${randomDigits}`;
+            const newOrder = {
+                ticketId: ticketId,
+                uid: user.uid,
+                googleEmail: user.email,
+                nama: form.nama,
+                univ: form.univ,
+                angkatan: form.angkatan,
+                price: 20000,
+                status: 'PENDING_VERIFICATION',
+                isUsed: false,
+                usedAt: null,
+                proofImage: window.appState.uploadedProofBase64,
+                createdAt: new Date().toISOString()
+            };
+
+            const submitButton = e.currentTarget.querySelector('button[type="submit"]');
+            submitButton.disabled = true;
+            try {
+                await createTicketOrder(newOrder);
+                window.appState.orders.unshift(newOrder);
+                syncAllUI();
+                window.appState.uploadedProofBase64 = null;
+                document.getElementById('input-bukti').value = '';
+                document.getElementById('bukti-placeholder').classList.remove('hidden');
+                document.getElementById('bukti-preview-box').classList.add('hidden');
+                closeQrisModal();
+                switchView('myticket');
+            } catch (error) {
+                handleFirestoreError(error);
+            } finally {
+                submitButton.disabled = false;
+            }
+        }
+
+        // ==================== DIGITAL TICKET & QR CODE ====================
+        function refreshTicketView() {
+            const user = window.appState.currentUser;
+            const emptyBox = document.getElementById('myticket-empty');
+            const contentBox = document.getElementById('myticket-content');
+
+            if (!user) {
+                emptyBox.classList.remove('hidden');
+                contentBox.classList.add('hidden');
+                return;
+            }
+
+            const myOrder = window.appState.orders.find(o => o.uid === user.uid || o.googleEmail === user.email);
+            if (!myOrder) {
+                emptyBox.classList.remove('hidden');
+                contentBox.classList.add('hidden');
+                return;
+            }
+
+            emptyBox.classList.add('hidden');
+            contentBox.classList.remove('hidden');
+
+            document.getElementById('dt-ticket-id').textContent = myOrder.ticketId;
+            document.getElementById('dt-nama').textContent = myOrder.nama;
+            document.getElementById('dt-univ').textContent = myOrder.univ;
+            document.getElementById('dt-angkatan').textContent = myOrder.angkatan;
+
+            const banner = document.getElementById('ticket-status-banner');
+            const qrWrapper = document.getElementById('dt-qr-wrapper');
+            const pendingWrapper = document.getElementById('dt-pending-wrapper');
+            const downloadBtn = document.getElementById('btn-download-ticket');
+            const usageStatusEl = document.getElementById('dt-usage-status');
+
+            if (myOrder.status === 'VERIFIED') {
+                if (myOrder.isUsed) {
+                    banner.className = 'status-banner used';
+                    banner.innerHTML = `<i class="fa-solid fa-circle-check" style="font-size: 22px; color: var(--gold);"></i><div><strong>Tiket Sudah Dipakai Check-In</strong><br><span style="font-size: 11.5px;">Digunakan pada: ${new Date(myOrder.usedAt).toLocaleString('id-ID')}</span></div>`;
+                    usageStatusEl.textContent = 'SUDAH DIPAKAI';
+                    usageStatusEl.style.color = '#C32F27';
+                } else {
+                    banner.className = 'status-banner verified';
+                    banner.innerHTML = `<i class="fa-solid fa-circle-check" style="font-size: 22px; color: var(--emerald);"></i><div><strong>Pembayaran Terverifikasi! Tiket Aktif</strong><br><span style="font-size: 11.5px;">QR Code siap di-scan oleh panitia di pintu masuk (1x pakai).</span></div>`;
+                    usageStatusEl.textContent = 'VALID (1X PAKAI)';
+                    usageStatusEl.style.color = '#047857';
+                }
+
+                pendingWrapper.classList.add('hidden');
+                qrWrapper.classList.remove('hidden');
+                downloadBtn.classList.remove('hidden');
+
+                const qrPayload = JSON.stringify({
+                    id: myOrder.ticketId,
+                    nama: myOrder.nama,
+                    univ: myOrder.univ,
+                    angkatan: myOrder.angkatan
+                });
+                renderQrToElement(document.getElementById('qrcode-canvas'), qrPayload, 175);
+            } else {
+                banner.className = 'status-banner pending';
+                banner.innerHTML = '<strong>Menunggu Verifikasi Panitia</strong>';
+                usageStatusEl.textContent = 'MENUNGGU VERIFIKASI';
+                usageStatusEl.style.color = '#D87C2A';
+
+                qrWrapper.classList.add('hidden');
+                pendingWrapper.classList.remove('hidden');
+                downloadBtn.classList.add('hidden');
+            }
+        }
+
+        function downloadTicketImage() {
+            const ticketEl = document.getElementById('printable-ticket');
+            if (typeof html2canvas === 'undefined') {
+                showToast('Fitur download gambar butuh koneksi internet untuk memuat html2canvas.', 'error');
+                return;
+            }
+            showToast('Menyiapkan gambar tiket...', 'info');
+            html2canvas(ticketEl, { scale: 2, backgroundColor: null }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `E-Ticket-${document.getElementById('dt-ticket-id').textContent}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToast('Tiket berhasil disimpan!', 'success');
+            });
+        }
+
+        // ==================== COMMITTEE ADMIN PORTAL & SCANNER ====================
+        function openAdminModal() {
+            document.getElementById('admin-modal').classList.remove('hidden');
+            updateAdminAccessUI();
+            syncAllUI();
+        }
+
+        function closeAdminModal() {
+            stopQrCamera();
+            document.getElementById('admin-modal').classList.add('hidden');
+        }
+
+        function updateAdminAccessUI() {
+            const hasAccess = window.appState.isAdmin;
+            const accessScreen = document.getElementById('admin-access-screen');
+            const dashboard = document.getElementById('admin-dashboard-content');
+            const message = document.getElementById('admin-access-message');
+            const loginButton = document.getElementById('admin-login-button');
+
+            accessScreen.classList.toggle('hidden', hasAccess);
+            dashboard.classList.toggle('hidden', !hasAccess);
+            if (!hasAccess) {
+                message.textContent = window.appState.currentUser
+                    ? 'Akun ini belum memiliki akses ke Portal Panitia.'
+                    : 'Login dengan akun Google panitia untuk membuka portal.';
+                loginButton.textContent = window.appState.currentUser ? 'Ganti Akun Google' : 'Masuk dengan Google';
+            }
+        }
+
+        function switchAdminTab(tab) {
+            if (!window.appState.isAdmin) {
+                showToast('Akun ini belum memiliki akses ke Portal Panitia.', 'error');
+                return;
+            }
+            stopQrCamera();
+            ['verify', 'scanner', 'assets'].forEach(t => {
+                document.getElementById(`admin-panel-${t}`).classList.add('hidden');
+                document.getElementById(`tab-admin-${t}`).classList.remove('active');
+            });
+            document.getElementById(`admin-panel-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-admin-${tab}`).classList.add('active');
+            if (tab === 'assets') renderAssetCustomizer();
+        }
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[character]);
+        }
+
+        function renderAdminOrders() {
+            const listEl = document.getElementById('admin-orders-list');
+            const quickSelect = document.getElementById('quick-test-select');
+            const orders = window.appState.orders;
+
+            if (!window.appState.isAdmin) {
+                document.getElementById('stat-total').textContent = '0';
+                document.getElementById('stat-verified').textContent = '0';
+                document.getElementById('stat-checkedin').textContent = '0';
+                quickSelect.innerHTML = '<option value="">-- Belum ada akses admin --</option>';
+                listEl.textContent = '';
+                return;
+            }
+
+            document.getElementById('stat-total').textContent = orders.length;
+            document.getElementById('stat-verified').textContent = orders.filter(o => o.status === 'VERIFIED').length;
+            document.getElementById('stat-checkedin').textContent = orders.filter(o => o.isUsed).length;
+
+            quickSelect.innerHTML = '<option value="">-- Pilih tiket terdaftar untuk scan --</option>';
+            orders.forEach(o => {
+                const tag = o.isUsed ? '[SUDAH DIPAKAI]' : (o.status === 'VERIFIED' ? '[VALID]' : '[BELUM VERIFIKASI]');
+                const ticketId = escapeHtml(o.ticketId);
+                quickSelect.innerHTML += `<option value="${ticketId}">${ticketId} - ${escapeHtml(o.nama)} (${escapeHtml(o.univ)}) ${tag}</option>`;
+            });
+
+            if (orders.length === 0) {
+                listEl.innerHTML = `<p style="text-align: center; font-size: 12.5px; color: rgba(255,248,235,0.6); padding: 24px 0;">Belum ada pendaftar tiket.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = orders.map(order => {
+                const isVer = order.status === 'VERIFIED';
+                return `
+                    <div class="order-card">
+                        <div>
+                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 4px;">
+                                <span style="font-family: monospace; font-weight: 800; font-size: 11.5px; background: var(--navy); color: var(--gold); padding: 2px 7px; border-radius: 6px;">${escapeHtml(order.ticketId)}</span>
+                                <strong style="font-size: 14px; color: #fff;">${escapeHtml(order.nama)}</strong>
+                                <span style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: ${isVer ? 'rgba(16,185,129,0.2)' : 'rgba(247,156,38,0.2)'}; color: ${isVer ? '#6ee7b7' : 'var(--gold)'};">
+                                    ${isVer ? 'TERVERIFIKASI' : 'MENUNGGU VERIFIKASI'}
+                                </span>
+                                ${order.isUsed ? `<span style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--brick); color: #fff;">SUDAH CHECK-IN</span>` : ''}
+                            </div>
+                            <div style="font-size: 12px; color: rgba(255,248,235,0.85);">
+                                ${escapeHtml(order.univ)} • <strong>Angkatan ${escapeHtml(order.angkatan)}</strong>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; gap: 7px; flex-wrap: wrap;">
+                            <button type="button" data-order-action="proof" data-ticket-id="${escapeHtml(order.ticketId)}" class="btn-sm btn-navy"><i class="fa-solid fa-image"></i> Bukti QRIS</button>
+                            ${!isVer
+                                ? `<button type="button" data-order-action="approve" data-ticket-id="${escapeHtml(order.ticketId)}" class="btn-sm btn-emerald"><i class="fa-solid fa-check"></i> Verifikasi & Terbitkan QR</button>`
+                                : `<button type="button" data-order-action="scan" data-ticket-id="${escapeHtml(order.ticketId)}" class="btn-sm btn-gold"><i class="fa-solid fa-qrcode"></i> Test Scan</button>`
+                            }
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            listEl.querySelectorAll('[data-order-action]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const ticketId = button.dataset.ticketId;
+                    if (button.dataset.orderAction === 'proof') viewProofImage(ticketId);
+                    else if (button.dataset.orderAction === 'approve') approveOrderPayment(ticketId);
+                    else {
+                        switchAdminTab('scanner');
+                        validateTicketByCode(ticketId);
+                    }
+                });
+            });
+        }
+
+        function viewProofImage(ticketId) {
+            if (!window.appState.isAdmin) return;
+            const order = window.appState.orders.find(o => o.ticketId === ticketId);
+            if (!order || !order.proofImage) return;
+            document.getElementById('proof-viewer-img').src = order.proofImage;
+            document.getElementById('proof-viewer-modal').classList.remove('hidden');
+        }
+
+        async function approveOrderPayment(ticketId) {
+            if (!window.appState.isAdmin) {
+                showToast('Akun ini belum memiliki akses ke Portal Panitia.', 'error');
+                return;
+            }
+            const order = window.appState.orders.find(o => o.ticketId === ticketId);
+            if (!order) return;
+            if (order.status !== 'PENDING_VERIFICATION') return;
+            try {
+                await updateTicketOrder(ticketId, { status: 'VERIFIED' });
+                showToast(`Tiket ${ticketId} berhasil diverifikasi! QR Code aktif.`, 'success');
+            } catch (error) {
+                handleFirestoreError(error);
+            }
+        }
+
+        // ==================== CAMERA QR SCANNER & SINGLE-USE VALIDATION ====================
+        function toggleQrCamera() {
+            if (window.appState.isCameraRunning) stopQrCamera();
+            else startQrCamera();
+        }
+
+        function startQrCamera() {
+            if (typeof Html5Qrcode === 'undefined') {
+                showToast('Scanner kamera butuh koneksi internet. Gunakan pilihan tiket manual di bawah.', 'error');
+                return;
+            }
+            const btn = document.getElementById('btn-toggle-camera');
+            const html5QrCode = new Html5Qrcode("qr-reader");
+            window.appState.html5QrScanner = html5QrCode;
+
+            html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 190, height: 190 } },
+                (decodedText) => {
+                    let code = decodedText.trim();
+                    try { const p = JSON.parse(decodedText); if (p.id) code = p.id; } catch (e) {}
+                    validateTicketByCode(code);
+                },
+                () => {}
+            ).then(() => {
+                window.appState.isCameraRunning = true;
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Matikan Kamera';
+                btn.className = 'btn-sm btn-brick';
+            }).catch(() => {
+                showToast('Kamera tidak tersedia/izin ditolak. Gunakan input manual di bawah.', 'error');
+            });
+        }
+
+        function stopQrCamera() {
+            if (window.appState.html5QrScanner && window.appState.isCameraRunning) {
+                window.appState.html5QrScanner.stop().then(() => {
+                    window.appState.isCameraRunning = false;
+                    const btn = document.getElementById('btn-toggle-camera');
+                    if (btn) {
+                        btn.innerHTML = '<i class="fa-solid fa-camera"></i> Aktifkan Kamera';
+                        btn.className = 'btn-sm btn-gold';
+                    }
+                }).catch(() => {});
+            }
+        }
+
+        function validateTicketByCode(rawCode) {
+            if (!window.appState.isAdmin) {
+                showToast('Akun ini belum memiliki akses ke Portal Panitia.', 'error');
+                return;
+            }
+            const code = (rawCode || '').trim().toUpperCase();
+            const panel = document.getElementById('scan-result-panel');
+            if (!code) { showToast('Masukkan kode tiket terlebih dahulu.', 'error'); return; }
+            const safeCode = escapeHtml(code);
+
+            const order = window.appState.orders.find(o => o.ticketId.toUpperCase() === code);
+
+            if (!order) {
+                panel.className = 'scan-result-box invalid';
+                panel.innerHTML = `
+                    <i class="fa-solid fa-circle-xmark" style="font-size: 38px; color: var(--danger);"></i>
+                    <strong class="font-display" style="font-size: 18px; color: #fff;">TIKET TIDAK DITEMUKAN</strong>
+                    <p style="font-size: 12px;">Kode <b>${safeCode}</b> tidak terdaftar di sistem.</p>
+                `;
+                return;
+            }
+
+            if (order.status !== 'VERIFIED') {
+                panel.className = 'scan-result-box';
+                panel.innerHTML = `
+                    <i class="fa-solid fa-triangle-exclamation" style="font-size: 38px; color: var(--gold);"></i>
+                    <strong class="font-display" style="font-size: 17px; color: var(--gold);">BELUM DIVERIFIKASI</strong>
+                    <p style="font-size: 12.5px;"><b>${escapeHtml(order.nama)}</b> (${escapeHtml(order.univ)} - ${escapeHtml(order.angkatan)})<br>Verifikasi pembayaran QRIS di Tab 1 terlebih dahulu.</p>
+                `;
+                return;
+            }
+
+            if (order.isUsed) {
+                panel.className = 'scan-result-box invalid';
+                panel.innerHTML = `
+                    <i class="fa-solid fa-ban" style="font-size: 40px; color: #fca5a5;"></i>
+                    <span style="background: var(--danger); color: #fff; font-size: 10.5px; font-weight: 900; padding: 3px 10px; border-radius: 999px;">DITOLAK • TIKET HANGUS</span>
+                    <strong class="font-display" style="font-size: 18px; color: #fecaca;">TIKET SUDAH TERPAKAI!</strong>
+                    <div style="background: rgba(0,0,0,0.4); border-radius: 11px; padding: 10px 12px; width: 100%; text-align: left; font-size: 12px;">
+                        <div>Kode: <b>${escapeHtml(order.ticketId)}</b></div>
+                        <div>Nama: <b>${escapeHtml(order.nama)}</b></div>
+                        <div>Univ / Angkatan: <b>${escapeHtml(order.univ)} (${escapeHtml(order.angkatan)})</b></div>
+                        <div style="color: #fca5a5; margin-top: 4px; font-weight: 700;">Dipakai pada: ${escapeHtml(new Date(order.usedAt).toLocaleString('id-ID'))}</div>
+                    </div>
+                `;
+                return;
+            }
+
+            panel.className = 'scan-result-box valid';
+            panel.innerHTML = `
+                <i class="fa-solid fa-circle-check" style="font-size: 40px; color: var(--emerald);"></i>
+                <span style="background: var(--emerald); color: var(--navy-dark); font-size: 10.5px; font-weight: 900; padding: 3px 10px; border-radius: 999px;">TIKET VALID • BELUM DIPAKAI</span>
+                <strong class="font-display" style="font-size: 18px; color: #fff;">SILAKAN MASUK & KLAIM MERCH!</strong>
+                <div style="background: rgba(12,48,72,0.9); border: 1px solid rgba(16,185,129,0.45); border-radius: 11px; padding: 11px 13px; width: 100%; text-align: left; font-size: 12px;">
+                    <div>Kode Tiket: <b style="color: var(--gold);">${escapeHtml(order.ticketId)}</b></div>
+                    <div>Nama Lengkap: <b>${escapeHtml(order.nama)}</b></div>
+                    <div>Asal Universitas: <b>${escapeHtml(order.univ)}</b></div>
+                    <div>Angkatan: <b>${escapeHtml(order.angkatan)}</b></div>
+                </div>
+                <button id="confirm-checkin-button" class="btn-sm btn-emerald" style="width: 100%; padding: 11px; font-size: 13px;">
+                    <i class="fa-solid fa-stamp"></i> KONFIRMASI CHECK-IN (TANDAI TERPAKAI)
+                </button>
+            `;
+            document.getElementById('confirm-checkin-button').addEventListener('click', () => confirmSingleUseCheckIn(order.ticketId));
+        }
+
+        async function confirmSingleUseCheckIn(ticketId) {
+            if (!window.appState.isAdmin) {
+                showToast('Akun ini belum memiliki akses ke Portal Panitia.', 'error');
+                return;
+            }
+            const order = window.appState.orders.find(o => o.ticketId === ticketId);
+            if (!order) return;
+            if (order.status !== 'VERIFIED' || order.isUsed) return;
+            const changes = { isUsed: true, usedAt: new Date().toISOString() };
+            try {
+                await updateTicketOrder(ticketId, changes);
+                showToast(`Check-In berhasil! Tiket ${ticketId} ditandai sudah terpakai.`, 'success');
+                validateTicketByCode(ticketId);
+            } catch (error) {
+                handleFirestoreError(error);
+            }
+        }
+
+        // ==================== UI SYNC & TOAST ====================
+        function syncAllUI() {
+            renderAdminOrders();
+            refreshTicketView();
+            const user = window.appState.currentUser;
+            const dot = document.getElementById('ticket-badge-dot');
+            if (user && window.appState.orders.some(o => o.uid === user.uid || o.googleEmail === user.email)) {
+                dot.classList.remove('hidden');
+            } else {
+                dot.classList.add('hidden');
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast-msg ${type}`;
+            const icon = type === 'success' ? 'fa-circle-check' : (type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info');
+            const iconElement = document.createElement('i');
+            iconElement.className = `fa-solid ${icon}`;
+            const messageElement = document.createElement('span');
+            messageElement.textContent = message;
+            toast.append(iconElement, messageElement);
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>

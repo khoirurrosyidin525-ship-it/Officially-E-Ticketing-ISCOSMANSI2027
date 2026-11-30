@@ -1,0 +1,84 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/_adminUsers/$(request.auth.uid));
+    }
+
+    function validNewOrder(ticketId) {
+      return signedIn()
+        && request.resource.data.keys().hasAll([
+          'ticketId', 'uid', 'googleEmail', 'nama', 'univ', 'angkatan',
+          'price', 'status', 'isUsed', 'usedAt', 'proofImage', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ticketId', 'uid', 'googleEmail', 'nama', 'univ', 'angkatan',
+          'price', 'status', 'isUsed', 'usedAt', 'proofImage', 'createdAt'
+        ])
+        && request.resource.data.ticketId == ticketId
+        && ticketId.matches('ISCO-[0-9]{8}')
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.googleEmail == request.auth.token.email
+        && request.resource.data.nama is string
+        && request.resource.data.nama.size() > 0
+        && request.resource.data.nama.size() <= 120
+        && request.resource.data.univ is string
+        && request.resource.data.univ.size() > 0
+        && request.resource.data.univ.size() <= 160
+        && request.resource.data.angkatan is string
+        && request.resource.data.angkatan.size() > 0
+        && request.resource.data.angkatan.size() <= 20
+        && request.resource.data.price == 20000
+        && request.resource.data.status == 'PENDING_VERIFICATION'
+        && request.resource.data.isUsed == false
+        && request.resource.data.usedAt == null
+        && request.resource.data.proofImage is string
+        && request.resource.data.proofImage.matches('data:image/jpeg;base64,.*')
+        && request.resource.data.proofImage.size() <= 850000
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.size() <= 40;
+    }
+
+    function validAdminOrderUpdate() {
+      return isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'isUsed', 'usedAt'])
+        && (
+          (
+            resource.data.status == 'PENDING_VERIFICATION'
+            && request.resource.data.status == 'VERIFIED'
+            && request.resource.data.isUsed == resource.data.isUsed
+            && request.resource.data.usedAt == resource.data.usedAt
+          )
+          ||
+          (
+            resource.data.status == 'VERIFIED'
+            && request.resource.data.status == resource.data.status
+            && resource.data.isUsed == false
+            && request.resource.data.isUsed == true
+            && request.resource.data.usedAt is string
+            && request.resource.data.usedAt.size() <= 40
+          )
+        );
+    }
+
+    match /_adminUsers/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /ticketOrders/{ticketId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if validNewOrder(ticketId);
+      allow update: if validAdminOrderUpdate();
+      allow delete: if false;
+    }
+  }
+}
