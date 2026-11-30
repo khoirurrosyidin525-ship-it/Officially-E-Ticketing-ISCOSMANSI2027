@@ -2202,6 +2202,16 @@
                 }
             }, handleGoogleAuthError);
 
+            firebaseAuth.getRedirectResult()
+                .then(result => {
+                    if (!result || !result.user) return;
+                    if (!window.appState.currentUser || window.appState.currentUser.uid !== result.user.uid) {
+                        setLoggedInUser(result.user);
+                        startOrdersSubscription(result.user).catch(handleFirestoreError);
+                    }
+                    showToast('Berhasil masuk dengan akun Google!', 'success');
+                })
+                .catch(handleGoogleAuthError);
         }
 
         function handleGoogleAuthError(error) {
@@ -2210,8 +2220,8 @@
                 'auth/unauthorized-domain': 'Domain website belum diizinkan. Tambahkan domain ini di Firebase Authentication.',
                 'auth/operation-not-allowed': 'Login Google belum diaktifkan di Firebase Authentication.',
                 'auth/network-request-failed': 'Koneksi gagal. Periksa internet lalu coba lagi.',
-                'auth/popup-blocked': 'Popup login diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.',
-                'auth/popup-closed-by-user': 'Jendela login ditutup sebelum proses selesai.'
+                'auth/operation-not-supported-in-this-environment': 'Login Google via pengalihan tidak didukung browser ini. Perbarui browser atau coba browser lain.',
+                'auth/web-storage-unsupported': 'Browser membatasi penyimpanan login. Aktifkan cookie/penyimpanan untuk situs ini lalu coba lagi.'
             };
             showToast(messages[error.code] || 'Login Google gagal. Silakan coba lagi.', 'error');
         }
@@ -2223,13 +2233,7 @@
             }
 
             firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL)
-                .then(() => firebaseAuth.signInWithPopup(googleProvider))
-                .then(result => {
-                    if (result.user) {
-                        setLoggedInUser(result.user);
-                        showToast('Berhasil masuk dengan akun Google!', 'success');
-                    }
-                })
+                .then(() => firebaseAuth.signInWithRedirect(googleProvider))
                 .catch(handleGoogleAuthError);
         }
 
