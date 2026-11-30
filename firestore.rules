@@ -74,7 +74,13 @@ service cloud.firestore {
     }
 
     match /ticketOrders/{ticketId} {
-      allow get, list: if isAdmin()
+      allow get: if signedIn()
+        && (
+          !exists(/databases/$(database)/documents/ticketOrders/$(ticketId))
+          || isAdmin()
+          || resource.data.uid == request.auth.uid
+        );
+      allow list: if isAdmin()
         || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if validNewOrder(ticketId);
       allow update: if validAdminOrderUpdate();
