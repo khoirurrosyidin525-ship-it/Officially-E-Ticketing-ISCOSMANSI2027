@@ -2018,9 +2018,11 @@
             currentUser: null,
             orders: [],
             isAdmin: false,
+            isSubmittingPayment: false,
             ordersUnsubscribe: null,
             assets: Object.assign({}, window.DEFAULT_ASSET_CONFIG),
             pendingFormData: null,
+            pendingTicketId: null,
             uploadedProofBase64: null,
             html5QrScanner: null,
             isCameraRunning: false
@@ -2110,7 +2112,8 @@
             const messages = {
                 'permission-denied': 'Akses database ditolak. Pastikan Firestore Rules sudah diterapkan.',
                 'unavailable': 'Database sementara tidak tersedia. Periksa koneksi lalu coba lagi.',
-                'resource-exhausted': 'Batas penyimpanan database tercapai.'
+                'resource-exhausted': 'Batas penyimpanan database tercapai.',
+                'ticket-id-conflict': 'ID tiket bertabrakan. Tutup lalu buka kembali formulir pemesanan.'
             };
             showToast(messages[error.code] || 'Gagal menyimpan atau memuat data tiket.', 'error');
         }
@@ -2151,7 +2154,22 @@
 
         async function createTicketOrder(order) {
             if (!firestore) throw new Error('Firestore tidak tersedia.');
-            await firestore.collection('ticketOrders').doc(order.ticketId).set(order);
+            const orderRef = firestore.collection('ticketOrders').doc(order.ticketId);
+            return firestore.runTransaction(async transaction => {
+                const existingOrder = await transaction.get(orderRef);
+                if (existingOrder.exists) {
+                    const existingData = existingOrder.data();
+                    if (existingData.uid !== order.uid || existingData.ticketId !== order.ticketId) {
+                        const error = new Error('Ticket ID is already used by another order.');
+                        error.code = 'ticket-id-conflict';
+                        throw error;
+                    }
+                    return existingData;
+                }
+
+                transaction.set(orderRef, order);
+                return order;
+            });
         }
 
         async function updateTicketOrder(ticketId, changes) {
@@ -2521,10 +2539,12 @@
         // ==================== BOOKING & STATIC QRIS PAYMENT ====================
         function handleBookingSubmit(e) {
             e.preventDefault();
-            if (!window.appState.currentUser) {
+            const user = window.appState.currentUser;
+            if (!user) {
                 showToast('Silakan login dengan akun Google terlebih dahulu!', 'error');
                 return;
             }
+            if (window.appState.isSubmittingPayment) return;
             const nama = document.getElementById('input-nama').value.trim();
             const univ = document.getElementById('input-univ').value.trim();
             const angkatan = document.getElementById('input-angkatan').value.trim();
@@ -2533,11 +2553,20 @@
                 return;
             }
             window.appState.pendingFormData = { nama, univ, angkatan };
+            const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
+            window.appState.pendingTicketId = `ISCO-${randomDigits}`;
             document.getElementById('qris-modal').classList.remove('hidden');
         }
 
         function closeQrisModal() {
             document.getElementById('qris-modal').classList.add('hidden');
+            window.appState.pendingFormData = null;
+            window.appState.pendingTicketId = null;
+            window.appState.uploadedProofBase64 = null;
+            document.getElementById('input-bukti').value = '';
+            document.getElementById('bukti-placeholder').classList.remove('hidden');
+            document.getElementById('bukti-preview-box').classList.add('hidden');
+            document.getElementById('bukti-thumb').removeAttribute('src');
         }
 
         function handleProofUpload(event) {
@@ -2593,6 +2622,7 @@
 
         async function confirmQrisPayment(e) {
             e.preventDefault();
+            if (window.appState.isSubmittingPayment) return;
             if (!window.appState.uploadedProofBase64) {
                 showToast('Mohon upload bukti transfer QRIS terlebih dahulu.', 'error');
                 return;
@@ -2603,8 +2633,11 @@
                 showToast('Silakan login kembali dan lengkapi data tiket.', 'error');
                 return;
             }
-            const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
-            const ticketId = `ISCO-${randomDigits}`;
+            const ticketId = window.appState.pendingTicketId;
+            if (!ticketId) {
+                showToast('Sesi pembayaran tidak valid. Tutup lalu buka kembali formulir pemesanan.', 'error');
+                return;
+            }
             const newOrder = {
                 ticketId: ticketId,
                 uid: user.uid,
@@ -2621,20 +2654,19 @@
             };
 
             const submitButton = e.currentTarget.querySelector('button[type="submit"]');
+            window.appState.isSubmittingPayment = true;
             submitButton.disabled = true;
             try {
-                await createTicketOrder(newOrder);
-                window.appState.orders.unshift(newOrder);
+                const orderToDisplay = await createTicketOrder(newOrder);
+                window.appState.orders = window.appState.orders.filter(order => order.ticketId !== orderToDisplay.ticketId);
+                window.appState.orders.unshift(orderToDisplay);
                 syncAllUI();
-                window.appState.uploadedProofBase64 = null;
-                document.getElementById('input-bukti').value = '';
-                document.getElementById('bukti-placeholder').classList.remove('hidden');
-                document.getElementById('bukti-preview-box').classList.add('hidden');
                 closeQrisModal();
                 switchView('myticket');
             } catch (error) {
                 handleFirestoreError(error);
             } finally {
+                window.appState.isSubmittingPayment = false;
                 submitButton.disabled = false;
             }
         }
